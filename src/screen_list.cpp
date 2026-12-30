@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** Every screen this library knows. tools/new_screen.py adds a line here; "auto" searches from top to bottom. */
+/** Every screen this library knows. tools/screens.py adds a line here; "auto" searches from top to bottom. */
 
 #include "screen_driver.h"
 #include "screens/ender3_v2/ender3_v2.h"
