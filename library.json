@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/platformio/platformio-core/develop/platformio/assets/schema/library.json",
+  "name": "OrbitScanScreens",
+  "version": "0.1.0",
+  "description": "Screens for the OrbitScan 3D scanning rig, and an easy way to add more",
+  "keywords": ["orbitscan", "display", "screen", "dwin", "3d-scanning"],
+  "homepage": "https://github.com/hone1er/orbitscan-screens",
+  "repository": { "type": "git", "url": "https://github.com/hone1er/orbitscan-screens.git" },
+  "license": "AGPL-3.0-or-later",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "headers": "OrbitScanScreens.h"
+}

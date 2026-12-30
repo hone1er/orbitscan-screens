@@ -1,0 +1,11 @@
+{
+  "id": "ender3-v2",
+  "title": "Creality Ender 3 V2, 4.3 inch color",
+  "inches": 4.3,
+  "pixels": [272, 480],
+  "colors": true,
+  "connection": "serial",
+  "supply_volts": 5,
+  "knob": true,
+  "tested_on": "DACAI version, board Rev 1.5"
+}

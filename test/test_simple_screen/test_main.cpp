@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+/** The easy base class for new screens, on screens from 128x32 to 800x480, with and without colors. */
+#include <stdlib.h>
+#include <unity.h>
+
+#include "../fakes/fake_simple_screen.h"
+#include "../fakes/sample_pages.h"
+
+using namespace orbitscan;
+
+namespace {
+
+struct Kind {
+  int w, h;
+  bool color;
+};
+const Kind KINDS[] = {{128, 32, false}, {128, 64, false}, {128, 64, true},  {128, 128, true}, {128, 160, true},
+                      {172, 320, true}, {240, 135, true}, {240, 240, true}, {240, 320, true}, {320, 240, true},
+                      {320, 480, true}, {480, 320, true}, {480, 272, true}, {800, 480, true}};
+
+// Services the screen until nothing is left to draw. Returns the number of rounds.
+int settle(FakeSimpleScreen& screen, const ScreenPage& page) {
+  int rounds = 0;
+  for (int quiet = 0; quiet < 3 && rounds < 1000; rounds++) {
+    const int before = screen.drawings + screen.shows;
+    screen.service(page);
+    passTime(5.0);
+    quiet = screen.drawings + screen.shows == before ? quiet + 1 : 0;
+  }
+  return rounds;
+}
+
+bool fine(const FakeSimpleScreen& screen) {
+  if (!screen.error.empty()) printf("%dx%d: %s\n", screen.w, screen.h, screen.error.c_str());
+  return screen.error.empty();
+}
+
+}  // namespace
+
+void setUp() { resetFakes(); }
+void tearDown() {}
+
+namespace {
+
+void test_every_page_on_every_screen() {
+  for (const Kind& kind : KINDS) {
+    FakeSimpleScreen screen(kind.w, kind.h, kind.color);
+    screen.begin(ScreenPins(), true);
+    // Every change from one page to another, compared with the same page drawn from scratch
+    for (int step = 0; step < SAMPLES * SAMPLES; step++) {
+      const int from = step / SAMPLES, to = step % SAMPLES;
+      settle(screen, samplePage(from));
+      TEST_ASSERT_TRUE(settle(screen, samplePage(to)) < 60);
+      FakeSimpleScreen fresh(kind.w, kind.h, kind.color);
+      fresh.begin(ScreenPins(), true);
+      settle(fresh, samplePage(to));
+      TEST_ASSERT_TRUE(fine(screen) && fine(fresh));
+      TEST_ASSERT_TRUE(screen.seen == screen.picture && screen.seen == fresh.seen);
+    }
+  }
+}
+
+void test_nothing_is_cut_off_where_there_is_room() {
+  for (const Kind& kind : KINDS) {
+    FakeSimpleScreen screen(kind.w, kind.h, kind.color);
+    screen.begin(ScreenPins(), true);
+    const ScreenPage page = samplePage(DETAILS);
+    settle(screen, page);
+    TEST_ASSERT_TRUE(screen.shows_(page.line1) && screen.shows_(page.line2));  // Even on the smallest one
+    if (kind.h < 64) continue;
+    TEST_ASSERT_TRUE(screen.shows_(page.address) && screen.shows_("Arm 30.0") && screen.shows_("Table 247.5"));
+    TEST_ASSERT_TRUE(screen.shows_(page.hint1));
+    if (kind.h < 120) continue;
+    TEST_ASSERT_TRUE(screen.shows_(page.network) && screen.shows_(page.hint2) && screen.shows_(page.name));
+  }
+}
+
+void test_the_status_is_the_biggest_text() {
+  for (const Kind& kind : KINDS) {
+    if (kind.h < 64) continue;
+    FakeSimpleScreen screen(kind.w, kind.h, kind.color);
+    screen.begin(ScreenPins(), true);
+    settle(screen, samplePage(READY));
+    int status = 0, others = 0;
+    for (const auto& t : screen.words) {
+      if (t.text == "Ready") status = t.size;
+      else if (t.size > others) others = t.size;
+    }
+    TEST_ASSERT_TRUE(status > others);
+  }
+}
+
+void test_only_changes_are_drawn_and_in_small_steps() {
+  FakeSimpleScreen screen(240, 320);
+  screen.begin(ScreenPins(), true);
+  settle(screen, samplePage(SCANNING));
+  int drawings = screen.drawings, shows = screen.shows;
+  for (int i = 0; i < 1000; i++) screen.service(samplePage(SCANNING));
+  TEST_ASSERT_TRUE(screen.drawings == drawings && screen.shows == shows);
+
+  ScreenPage next = samplePage(SCANNING);
+  screenSetStatus(next, "Ring 2/4  60/96", "TT:251d  Arm:30d");
+  settle(screen, next);
+  TEST_ASSERT_TRUE(screen.drawings - drawings <= 5 && screen.shows == shows + 1);  // Two texts, and a longer bar
+
+  FakeSimpleScreen busy(320, 480);
+  busy.begin(ScreenPins(), true);
+  for (int i = 0; i < 200; i++) {
+    const int before = busy.drawings;
+    busy.service(samplePage(i % SAMPLES));
+    TEST_ASSERT_TRUE(busy.drawings - before <= 4);
+    passTime(5.0);
+  }
+  TEST_ASSERT_TRUE(fine(screen) && fine(busy));
+}
+
+void test_a_screen_that_is_plugged_in_later() {
+  FakeSimpleScreen screen(128, 64, false);
+  screen.plugged = false;
+  screen.begin(ScreenPins(), false);
+  for (int i = 0; i < 2000; i++) {
+    screen.service(samplePage(READY));
+    passTime(5.0);
+  }
+  TEST_ASSERT_TRUE(screen.opens >= 10 && screen.opens <= 11 && !screen.ready() && screen.drawings == 0);
+  screen.flush(samplePage(READY), 40);
+  screen.plugged = true;
+  for (int i = 0; i < 300; i++) {
+    screen.service(samplePage(READY));
+    passTime(5.0);
+  }
+  TEST_ASSERT_TRUE(screen.ready() && screen.shows_("Ready") && fine(screen));
+  screen.end();
+  TEST_ASSERT_TRUE(!screen.ready() && !screen.isOpen);
+  screen.service(samplePage(READY));
+  TEST_ASSERT_TRUE(!screen.ready() && fine(screen));
+}
+
+void test_a_message_before_a_motion_is_shown_at_once() {
+  FakeSimpleScreen screen(240, 320);
+  screen.begin(ScreenPins(), true);
+  settle(screen, samplePage(READY));
+  screen.flush(samplePage(STOPPED), 40);
+  TEST_ASSERT_TRUE(screen.seen == screen.picture && screen.shows_("*** STOPPED! ***") && fine(screen));
+}
+
+void test_the_backlight_follows_the_page() {
+  FakeSimpleScreen screen(240, 320);
+  screen.begin(ScreenPins(), true);
+  ScreenPage page = samplePage(READY);
+  settle(screen, page);
+  page.backlight = false;
+  screen.service(page);
+  TEST_ASSERT_FALSE(screen.lit);
+  page.backlight = true;
+  screen.service(page);
+  TEST_ASSERT_TRUE(screen.lit);
+}
+
+void test_long_and_empty_texts() {
+  for (const Kind& kind : KINDS) {
+    FakeSimpleScreen screen(kind.w, kind.h, kind.color);
+    screen.begin(ScreenPins(), true);
+    ScreenPage page;
+    settle(screen, page);  // Everything empty
+    memset(page.name, 'W', sizeof(page.name) - 1);
+    memset(page.line1, 'W', sizeof(page.line1) - 1);
+    memset(page.line2, 'W', sizeof(page.line2) - 1);
+    memset(page.arm, '8', sizeof(page.arm) - 1);
+    memset(page.table, '8', sizeof(page.table) - 1);
+    memset(page.network, 'W', sizeof(page.network) - 1);
+    memset(page.address, 'W', sizeof(page.address) - 1);
+    memset(page.hint1, 'W', sizeof(page.hint1) - 1);
+    memset(page.hint2, 'W', sizeof(page.hint2) - 1);
+    page.progress = 99999;
+    page.timeLeft = 99999;
+    page.signal = 4;
+    settle(screen, page);
+    TEST_ASSERT_TRUE(fine(screen));
+  }
+}
+
+}  // namespace
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_every_page_on_every_screen);
+  RUN_TEST(test_nothing_is_cut_off_where_there_is_room);
+  RUN_TEST(test_the_status_is_the_biggest_text);
+  RUN_TEST(test_only_changes_are_drawn_and_in_small_steps);
+  RUN_TEST(test_a_screen_that_is_plugged_in_later);
+  RUN_TEST(test_a_message_before_a_motion_is_shown_at_once);
+  RUN_TEST(test_the_backlight_follows_the_page);
+  RUN_TEST(test_long_and_empty_texts);
+  return UNITY_END();
+}
