@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 FAKES = ROOT / "test" / "fakes"
 SUITES = sorted(path.parent.name for path in (ROOT / "test").glob("test_*/test_main.cpp"))
+CHECKS = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]  # Stop at every bad memory access or division
 
 
 def _sources(test: Path) -> list[Path]:
@@ -30,7 +31,7 @@ def test_host(suite: str, standard: str, tmp_path: Path) -> None:
         pytest.skip("no C++ compiler")
     test = ROOT / "test" / suite / "test_main.cpp"
     binary = tmp_path / suite
-    flags = [f"-std={standard}", "-O1", "-Wall", "-Wextra", "-Werror", f"-I{SRC}", f"-I{FAKES}"]
+    flags = [f"-std={standard}", "-O1", *CHECKS, "-Wall", "-Wextra", "-Werror", f"-I{SRC}", f"-I{FAKES}"]
     build = [compiler, *flags, str(test), str(FAKES / "fakes.cpp"), *map(str, _sources(test)), "-o", str(binary)]
     built = subprocess.run(build, capture_output=True, text=True)
     assert built.returncode == 0, built.stderr

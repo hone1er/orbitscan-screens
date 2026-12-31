@@ -110,7 +110,7 @@ void SimpleScreen::arrangeMenu() {
   const int inside = m_size.width - 2 * edge;
   const int room = bottom - top;
   const int size = larger(1, smaller(inside / (MENU_LETTERS * LETTER_W), room / (ScreenMenu::LINES * ROW_PITCH)));
-  m_menuRows = smaller(ScreenMenu::LINES, room / (ROW_PITCH * size));
+  m_menuRows = larger(1, smaller(ScreenMenu::LINES, room / (ROW_PITCH * size)));
   const int pitch = smaller(room / m_menuRows, 14 * size);
   for (int i = 0; i < m_menuRows; i++) {
     place(F_MENU + i, edge, top + i * pitch, inside, LETTER_H * size, size, LEFT);
@@ -123,7 +123,7 @@ void SimpleScreen::arrangeStatus() {
 
   if (h < ROOMY_HEIGHT) {  // The most important ones first
     const int rows = h / ROW_PITCH;
-    const int table = TABLE_LETTERS * LETTER_W;
+    const int table = smaller(w, TABLE_LETTERS * LETTER_W);
     const bool bigTitle = rows >= 6;
     int y = 0;
     place(F_LINE1, 0, y, w, bigTitle ? 16 : 8, bigTitle ? 2 : 1, CENTER);
@@ -193,6 +193,7 @@ void SimpleScreen::menuLine(const ScreenMenu& menu, int row, char out[WORDS], ui
   if (row >= m_menuRows || line >= menu.count || line >= ScreenMenu::LINES) return;
   const Field& f = m_fields[F_MENU + row];
   const int letters = smaller(static_cast<int>(WORDS) - 1, f.w / (LETTER_W * f.biggest));
+  if (letters < 3) return;  // No room for anything next to the arrow
   const ScreenMenuLine& l = menu.lines[line];
   const int value = smaller(static_cast<int>(strlen(l.value)), letters - 2);
   const int label = larger(0, smaller(static_cast<int>(strlen(l.label)), letters - 2 - (value > 0 ? value + 1 : 0)));
@@ -250,7 +251,7 @@ void SimpleScreen::wanted(const ScreenPage& page, int id, char out[WORDS], uint1
 }
 
 bool SimpleScreen::drawBar(Bar& bar, int thousandths, uint16_t color) {
-  if (bar.w == 0) return false;
+  if (bar.w <= 0) return false;
   const int part = thousandths > 1000 ? 1000 : thousandths;
   const int lit = part < 0 ? -1 : part * bar.w / 1000;
   if (lit == bar.shown && (lit <= 0 || color == bar.color)) return false;

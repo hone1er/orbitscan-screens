@@ -113,6 +113,21 @@ void test_the_chosen_line_of_the_menu_is_always_visible() {
   }
 }
 
+// Smaller than any display is meant to be. Nothing may break, and one row is enough to show the chosen line.
+void test_very_small_screens() {
+  for (int w : {1, 5, 6, 11, 12, 17, 18, 24, 32, 64, 96, 128}) {
+    for (int h = 8; h <= 130; h += h < 52 ? 1 : 13) {
+      FakeSimpleScreen screen(w, h, false);
+      screen.begin(ScreenPins(), true);
+      for (int sample = 0; sample < SAMPLES; sample++) {
+        settle(screen, samplePage(sample));
+        TEST_ASSERT_TRUE(fine(screen));
+        if (sample == MENU && w == 128) TEST_ASSERT_TRUE(screen.shows_("> Scan"));
+      }
+    }
+  }
+}
+
 void test_only_changes_are_drawn_and_in_small_steps() {
   FakeSimpleScreen screen(240, 320);
   screen.begin(ScreenPins(), true);
@@ -227,6 +242,7 @@ int main() {
   RUN_TEST(test_nothing_is_cut_off_where_there_is_room);
   RUN_TEST(test_the_status_is_the_biggest_text);
   RUN_TEST(test_the_chosen_line_of_the_menu_is_always_visible);
+  RUN_TEST(test_very_small_screens);
   RUN_TEST(test_only_changes_are_drawn_and_in_small_steps);
   RUN_TEST(test_a_screen_that_is_plugged_in_later);
   RUN_TEST(test_a_message_before_a_motion_is_shown_at_once);
