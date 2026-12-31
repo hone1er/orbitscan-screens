@@ -102,8 +102,10 @@ void test_it_starts_with_the_show() {
   run(150.0);
   TEST_ASSERT_TRUE(Serial2.open && fakePulledDown && screen->answers() && logged("it answered"));
   run(1500.0);
+  TEST_ASSERT_TRUE(screen->ready() && !screen->showsPage());
   page.starting = false;
   run(8500.0);
+  TEST_ASSERT_TRUE(screen->showsPage());
 
   // The busy animation must not keep the greetings waiting, or the rig thinks that the screen is gone
   double last = pluggedIn;
@@ -128,8 +130,9 @@ void test_it_starts_with_the_show() {
   run(5000.0);
   TEST_ASSERT_TRUE(count(GREET, stopped) + count(-1, stopped) == 0 && !screen->ready());
   screen->begin(pins(), false);
+  TEST_ASSERT_FALSE(screen->showsPage());
   run(1000.0);
-  TEST_ASSERT_TRUE(count(CLEAR, stopped) == 1 && count(UPDATE, stopped) == 1);
+  TEST_ASSERT_TRUE(count(CLEAR, stopped) == 1 && count(UPDATE, stopped) == 1 && screen->showsPage());
 }
 
 void test_the_show_makes_way_for_a_message() {
@@ -154,7 +157,7 @@ void test_an_urgent_page_ends_the_show() {
   const double before = fakeMs;
   page.urgent = true;
   run(1000.0);
-  TEST_ASSERT_TRUE(count(CLEAR, before) == 1 && count(UPDATE, before) <= 14);
+  TEST_ASSERT_TRUE(count(CLEAR, before) == 1 && count(UPDATE, before) <= 14 && screen->showsPage());
 }
 
 void test_a_motion_is_not_a_loose_wire() {

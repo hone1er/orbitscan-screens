@@ -28,6 +28,7 @@ class Ender3V2Screen : public ScreenDriver {
   void service(const ScreenPage& page) override;
   void flush(const ScreenPage& page, uint32_t maxMs) override;
   bool ready() const override;
+  bool showsPage() const override { return ready() && m_splash.done(); }
   bool answers() const override { return m_state == READY && m_answering; }
   int codeRoom() const override { return ScreenCode::LARGEST; }
 
