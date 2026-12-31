@@ -35,7 +35,9 @@ LovyanGFX and U8g2.
 | `text(x, y, size, ink, paper, words)` | Writes text. A letter is 6 × 8 pixels, times `size` |
 
 `SimpleScreen` does the rest: it arranges the page for the size of your screen, draws only what has changed, and does
-it in small steps so that the motors never have to wait. The menu for a screen with a knob comes with it.
+it in small steps so that the motors never have to wait. The menu for a screen with a knob comes with it, and so do the
+QR codes for a phone, from 128 × 128 pixels up. On smaller screens a phone could not read them, so the rig does not
+offer them there.
 
 Three more are there if you need them: `show()` for screens that draw into memory first, `light(percent)` for the
 backlight (0 is dark), and `inColor()` for screens with one color.
@@ -67,8 +69,8 @@ The rig keeps these pins free for a screen:
 
 | Knob | GPIO | |
 | :--- | :--- | :--- |
-| Button | 27 | Starts a scan. Holding it stops the motors |
-| A | 4 | Turning opens the menu. A and B only work while nothing else uses GPIO 4 and 5 |
+| Button | 27 | Selects what is highlighted. Holding it stops the motors |
+| A | 4 | Turning moves the highlight. A and B only work while nothing else uses GPIO 4 and 5 |
 | B | 5 | |
 
 Its other contact goes to GND. If the knob sits on a small board with a power pin, connect that to 3.3 V, never to 5 V.
@@ -79,10 +81,10 @@ Without the screen, to see the page in its size:
 
 ```bash
 python tools/preview.py 240x320 -o preview.png
-python tools/preview.py 240x320 --pages menu menu-screen setting -o menu.png
+python tools/preview.py 240x320 --pages menu setting code -o menu.png
 ```
 
-With the screen on any ESP32, without a rig. The demo plays the menu and a whole scan:
+With the screen on any ESP32, without a rig. The demo plays the menu, a code and a whole scan:
 
 ```bash
 PLATFORMIO_BUILD_FLAGS='-DSCREEN=\"ili9341-28\"' pio run -d examples/demo -t upload

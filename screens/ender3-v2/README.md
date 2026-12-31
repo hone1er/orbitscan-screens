@@ -24,8 +24,8 @@ Unplug the power of the rig first. The names are printed next to the plug on the
 others are only contacts, so they usually show almost nothing. If one of them shows 5 V, do not connect it: it would
 damage the ESP32.
 
-A and B are only for the menu, everything else works without them. The small 1602 text display uses the same two pins,
-so a rig has either that display or the menu.
+Without A and B you can still press the knob to start and stop a scan. Everything else needs them, because it takes
+turning. The small 1602 text display uses the same two pins, so a rig has either that display or a knob that turns.
 
 ## Check it
 
@@ -33,10 +33,14 @@ After power-up a phone circles a nut, and then the status page appears. The rig 
 
 | Knob | What it does |
 | :--- | :--- |
-| Press | Starts a scan |
-| Press twice, quickly | Shows the hidden Wi-Fi details for 20 seconds |
+| Turn | Moves the highlight, and does nothing else |
+| Press | Selects what is highlighted: start a scan, open the menu, or show the Wi-Fi details for 20 seconds |
 | Hold | Stops the motors, at any time |
-| Turn | Opens the menu. Turn to choose, press to select |
+
+While the rig moves, there is only one thing to select: **Stop**.
+
+To pair your phone, choose **Pair phone** in the menu and point the phone's camera at the code. It works once, and only
+for two minutes.
 
 ![The menu](menu.png)
 
@@ -48,7 +52,7 @@ If something does not work:
 | The Creality logo stays | DIN: is the wire firm, and does it go to GPIO 33? |
 | The page is not found, or the log says that the screen stopped answering | DOUT and GPIO 32 |
 | Nothing happens when you press the knob | ENT and GPIO 27 |
-| Nothing happens when you turn the knob | A and GPIO 4, B and GPIO 5. During a scan the menu stays closed |
+| Nothing happens when you turn the knob | A and GPIO 4, B and GPIO 5. While the rig moves there is only **Stop** |
 | The knob goes the wrong way | Menu → Screen → Reverse knob, or swap A and B |
 
 ## Start picture and font (optional)
