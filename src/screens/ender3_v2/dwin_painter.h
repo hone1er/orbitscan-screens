@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Status page for the 4.3-inch color screen of a Creality Ender 3 V2 (pure C++, zero Arduino dependencies).
+ * The pages for the 4.3-inch color screen of a Creality Ender 3 V2 (pure C++, zero Arduino dependencies): the status
+ * with its gauge, the list of the menu, and the same gauge again for a value that is being set.
  *
  * The screen has its own fonts and takes short serial commands, see dwin_commands.h. DWIN made the first
- * version (T5UIC1); DACAI, SYNWIT and TJC make copies of it. The page only uses rectangles, lines and text,
+ * version (T5UIC1); DACAI, SYNWIT and TJC make copies of it. The pages only use rectangles, lines and text,
  * which all four share.
  *
  * ScreenPainter compares the page we want with what the screen already shows and hands out one short command
@@ -13,7 +14,7 @@
 #pragma once
 
 #include "../../screen_page.h"
-#include "dwin_commands.h"
+#include "dwin_menu.h"
 
 namespace orbitscan {
 
@@ -22,9 +23,6 @@ static constexpr int GAUGE_X = 136;
 static constexpr int GAUGE_Y = 168;
 static constexpr int GAUGE_RADIUS = 106;
 static constexpr int GAUGE_DOTS = 48;
-
-// Dark on purpose: a bright screen next to the platter would light the part being photographed
-static constexpr uint16_t SCREEN_COLOR_PAGE = screenRgb(8, 12, 19);
 
 // Watches the bytes the screen sends for its answer to the handshake (AA 00 'O' 'K')
 class ScreenAnswerScanner {
@@ -53,6 +51,7 @@ class ScreenPainter {
   size_t next(const ScreenPage& want, uint32_t nowMs, uint8_t* out, size_t cap);
 
  private:
+  enum Look : uint8_t { STATUS, LIST, SETTING };
   enum SlotId { S_NAME, S_ARM, S_TABLE, S_NETWORK, S_ADDRESS, S_HINT1, S_HINT2, S_WORD1, S_WORD2, S_WORD3, SLOTS };
   struct Slot {
     char text[24] = "";
@@ -74,6 +73,8 @@ class ScreenPainter {
 
   int m_fixedStep = 0;
   bool m_needsUpdate = false;
+  Look m_look = STATUS;
+  ScreenMenuList m_list;
   Slot m_slots[SLOTS];
   int m_dialAngle[2] = {ANGLE_UNKNOWN - 1, ANGLE_UNKNOWN - 1};
   int m_dialStep[2] = {0, 0};

@@ -6,7 +6,7 @@
     python tools/preview.py 240x320 -o preview.png           a color screen built on SimpleScreen, any size
     python tools/preview.py 128x64 --mono -o preview.png     the same without colors
 
---pages picks some of: starting ready scanning waiting stopped finished details setup
+--pages picks some of: starting ready scanning waiting stopped finished details setup menu menu-screen setting
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 FONT = ROOT / "screens" / "ender3-v2" / "files" / "truefont" / "font.ttf"
 PAGES = ("starting", "ready", "scanning", "waiting", "stopped", "finished", "details", "setup")
+PAGES += ("menu", "menu-screen", "setting")
 DWIN_LETTER_WIDTHS = (6, 8, 10, 12, 14, 16, 20, 24, 28, 32)
 
 

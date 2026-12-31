@@ -29,7 +29,7 @@ class FakeSimpleScreen : public orbitscan::SimpleScreen {
   bool plugged = true;
   bool isOpen = false;
   int opens = 0, drawings = 0, shows = 0;
-  bool lit = true;
+  int percent = 100;                 // Of the backlight
   std::string error;                 // The first thing that was wrong
   std::vector<uint32_t> picture;     // What has been drawn
   std::vector<uint32_t> seen;        // What it was at the last show()
@@ -93,7 +93,7 @@ class FakeSimpleScreen : public orbitscan::SimpleScreen {
     seen = picture;
     if (record) fprintf(record, "show\n");
   }
-  void light(bool on) override { lit = on; }
+  void light(int p) override { percent = p; }
   bool inColor() const override { return color; }
   unsigned long now() const override { return millis(); }
 

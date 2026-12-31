@@ -47,13 +47,16 @@ class SimpleScreen : public ScreenDriver {
 
   // --- And these if the screen needs them ---
 
-  virtual void show() {}                        // For screens that draw into memory first: make it visible
-  virtual void light(bool on) { (void)on; }     // Turn the backlight down and up
+  virtual void show() {}                         // For screens that draw into memory first: make it visible
+  virtual void light(int percent) { (void)percent; }  // Set the backlight, 0 is dark
   virtual bool inColor() const { return true; }  // false: ink is always white and paper always black
   virtual unsigned long now() const = 0;        // millis(); a test can use its own clock
 
  private:
-  enum FieldId { F_NAME, F_LINE1, F_LINE2, F_ARM, F_TABLE, F_NETWORK, F_ADDRESS, F_HINT1, F_HINT2, FIELDS };
+  static constexpr size_t WORDS = 32;  // The longest text that is drawn, with the zero at its end
+  // The lines of the menu start at F_MENU
+  enum FieldId { F_NAME, F_LINE1, F_LINE2, F_ARM, F_TABLE, F_NETWORK, F_ADDRESS, F_HINT1, F_HINT2, F_MENU };
+  static constexpr int FIELDS = F_MENU + ScreenMenu::LINES;
   enum BarId { B_PROGRESS, B_TIME_LEFT, BARS };
   enum Align : uint8_t { LEFT, CENTER, RIGHT };
 
@@ -63,7 +66,7 @@ class SimpleScreen : public ScreenDriver {
     uint8_t biggest = 1;
     Align align = CENTER;
     // What the screen shows there now
-    char text[24] = "";
+    char text[WORDS] = "";
     uint16_t ink = 0;
   };
   struct Bar {
@@ -72,10 +75,14 @@ class SimpleScreen : public ScreenDriver {
     uint16_t color = 0;
   };
 
-  void arrange(Size size);
-  void place(FieldId id, int x, int y, int w, int h, int biggest, Align align);
+  void arrange();
+  void arrangeStatus();
+  void arrangeMenu();
+  int placeEdges(int unit);
+  void place(int id, int x, int y, int w, int h, int biggest, Align align);
   void placeBar(BarId id, int x, int y, int w, int h);
-  void wanted(const ScreenPage& page, int id, char out[24], uint16_t* ink) const;
+  void wanted(const ScreenPage& page, int id, char out[WORDS], uint16_t* ink) const;
+  void menuLine(const ScreenMenu& menu, int row, char out[WORDS], uint16_t* ink) const;
   bool drawNext(const ScreenPage& page);
   bool drawBar(Bar& bar, int thousandths, uint16_t color);
   uint16_t paper() const;
@@ -86,10 +93,12 @@ class SimpleScreen : public ScreenDriver {
   bool m_open = false;
   bool m_cleared = false;
   bool m_unseen = false;  // Drawn, but show() has not been called yet
-  bool m_lit = true;
+  int m_light = 100;
   bool m_askedBefore = false;
   unsigned long m_askedMs = 0UL;
   Size m_size = {0, 0};
+  bool m_list = false;  // Arranged for the lines of the menu, and not for the status
+  int m_menuRows = 0;   // How many of these lines there is room for
   Field m_fields[FIELDS];
   Bar m_bars[BARS];
   int m_signalX = -1;  // -1: no room for the Wi-Fi bars

@@ -5,7 +5,45 @@
 
 #include "screen_page.h"
 
-enum Sample { STARTING, READY, SCANNING, WAITING, STOPPED, FINISHED, DETAILS, SETUP, SAMPLES };
+enum Sample { STARTING, READY, SCANNING, WAITING, STOPPED, FINISHED, DETAILS, SETUP, MENU, MENU_SCREEN, SETTING, SAMPLES };
+
+inline void sampleLine(orbitscan::ScreenMenu& menu, const char* label, const char* value,
+                       orbitscan::ScreenIcon icon = orbitscan::SCREEN_ICON_NONE, bool more = false) {
+  orbitscan::ScreenMenuLine& line = menu.lines[menu.count++];
+  orbitscan::screenCopyText(line.label, sizeof(line.label), label);
+  orbitscan::screenCopyText(line.value, sizeof(line.value), value);
+  line.icon = icon;
+  line.more = more;
+}
+
+inline void sampleMenu(orbitscan::ScreenPage& p, int sample) {
+  using namespace orbitscan;
+  p.menu.open = true;
+  p.menu.chosen = 1;
+  if (sample == MENU) {
+    screenCopyText(p.menu.title, sizeof(p.menu.title), "Menu");
+    sampleLine(p.menu, "Close", "", SCREEN_ICON_BACK);
+    sampleLine(p.menu, "Scan", "", SCREEN_ICON_CAMERA, true);
+    sampleLine(p.menu, "Move", "", SCREEN_ICON_MOVE, true);
+    sampleLine(p.menu, "Light", "off", SCREEN_ICON_LIGHT);
+    sampleLine(p.menu, "Screen", "", SCREEN_ICON_SCREEN, true);
+    sampleLine(p.menu, "Rig", "", SCREEN_ICON_RIG, true);
+    sampleLine(p.menu, "About", "", SCREEN_ICON_INFO, true);
+    screenCopyText(p.hint1, sizeof(p.hint1), "Start one, or choose");
+    screenCopyText(p.hint2, sizeof(p.hint2), "how many photos");
+    return;
+  }
+  screenCopyText(p.menu.title, sizeof(p.menu.title), "Screen");
+  sampleLine(p.menu, "Back", "", SCREEN_ICON_BACK);
+  sampleLine(p.menu, "Brightness", "70%");
+  sampleLine(p.menu, "Dark after", "15 min");
+  sampleLine(p.menu, "Privacy", "on");
+  sampleLine(p.menu, "Knob", "reversed");
+  p.menu.setting = sample == SETTING;
+  p.menu.level = p.menu.setting ? 667 : -1;
+  screenCopyText(p.hint1, sizeof(p.hint1), p.menu.setting ? "Turn: change" : "Press, then turn");
+  screenCopyText(p.hint2, sizeof(p.hint2), p.menu.setting ? "Press: keep" : "");
+}
 
 inline orbitscan::ScreenPage samplePage(int sample) {
   using namespace orbitscan;
@@ -40,6 +78,7 @@ inline orbitscan::ScreenPage samplePage(int sample) {
       break;
     default: screenSetStatus(p, "Ready", "Press to scan"); break;
   }
+  if (sample >= MENU) sampleMenu(p, sample);
   if (sample == DETAILS) {
     screenCopyText(p.name, sizeof(p.name), "Workshop rig");
     screenCopyText(p.network, sizeof(p.network), "Workshop 5G");

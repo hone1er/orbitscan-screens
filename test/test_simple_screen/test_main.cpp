@@ -90,6 +90,29 @@ void test_the_status_is_the_biggest_text() {
   }
 }
 
+void test_the_chosen_line_of_the_menu_is_always_visible() {
+  for (const Kind& kind : KINDS) {
+    FakeSimpleScreen screen(kind.w, kind.h, kind.color);
+    screen.begin(ScreenPins(), true);
+    for (int sample : {MENU, MENU_SCREEN}) {
+      ScreenPage page = samplePage(sample);
+      for (int i = 0; i < 2 * page.menu.count; i++) {  // Down the list and back up again
+        page.menu.chosen = i < page.menu.count ? i : 2 * page.menu.count - 1 - i;
+        settle(screen, page);
+        const std::string start = std::string("> ") + page.menu.lines[page.menu.chosen].label;
+        int marked = 0, right = 0;
+        for (const auto& t : screen.words) {
+          if (t.text[0] == '>') marked++;
+          if (t.text.compare(0, start.size(), start) == 0) right++;
+        }
+        TEST_ASSERT_TRUE(marked == 1 && right == 1 && fine(screen));
+      }
+    }
+    settle(screen, samplePage(SETTING));
+    TEST_ASSERT_TRUE(screen.shows_("70%") && screen.shows_("Brightness") && fine(screen));
+  }
+}
+
 void test_only_changes_are_drawn_and_in_small_steps() {
   FakeSimpleScreen screen(240, 320);
   screen.begin(ScreenPins(), true);
@@ -149,12 +172,12 @@ void test_the_backlight_follows_the_page() {
   screen.begin(ScreenPins(), true);
   ScreenPage page = samplePage(READY);
   settle(screen, page);
-  page.backlight = false;
+  page.light = 30;
   screen.service(page);
-  TEST_ASSERT_FALSE(screen.lit);
-  page.backlight = true;
+  TEST_ASSERT_EQUAL_INT(30, screen.percent);
+  page.light = 100;
   screen.service(page);
-  TEST_ASSERT_TRUE(screen.lit);
+  TEST_ASSERT_EQUAL_INT(100, screen.percent);
 }
 
 void test_long_and_empty_texts() {
@@ -177,6 +200,22 @@ void test_long_and_empty_texts() {
     page.signal = 4;
     settle(screen, page);
     TEST_ASSERT_TRUE(fine(screen));
+    page.menu.open = true;
+    page.menu.level = 99999;
+    page.menu.count = ScreenMenu::LINES;
+    memset(page.menu.title, 'W', sizeof(page.menu.title) - 1);
+    for (ScreenMenuLine& line : page.menu.lines) {
+      memset(line.label, 'W', sizeof(line.label) - 1);
+      memset(line.value, 'W', sizeof(line.value) - 1);
+    }
+    for (int i = -1; i <= ScreenMenu::LINES; i++) {
+      page.menu.chosen = i;
+      page.menu.setting = false;
+      settle(screen, page);
+      page.menu.setting = true;
+      settle(screen, page);
+    }
+    TEST_ASSERT_TRUE(fine(screen));
   }
 }
 
@@ -187,6 +226,7 @@ int main() {
   RUN_TEST(test_every_page_on_every_screen);
   RUN_TEST(test_nothing_is_cut_off_where_there_is_room);
   RUN_TEST(test_the_status_is_the_biggest_text);
+  RUN_TEST(test_the_chosen_line_of_the_menu_is_always_visible);
   RUN_TEST(test_only_changes_are_drawn_and_in_small_steps);
   RUN_TEST(test_a_screen_that_is_plugged_in_later);
   RUN_TEST(test_a_message_before_a_motion_is_shown_at_once);

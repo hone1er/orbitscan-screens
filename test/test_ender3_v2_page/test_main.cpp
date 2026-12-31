@@ -6,6 +6,7 @@
 #include <unity.h>
 
 #include "../fakes/fake_dwin_screen.h"
+#include "../fakes/sample_pages.h"
 #include "screens/ender3_v2/dwin_painter.h"
 
 using namespace orbitscan;
@@ -41,7 +42,7 @@ DrawResult drawAll(ScreenPainter& painter, const ScreenPage& page, FakeScreen& s
   return r;
 }
 
-ScreenPage samplePage() {
+ScreenPage scanPage() {
   ScreenPage p;
   screenCopyText(p.name, sizeof(p.name), "OrbitScan Rig");
   screenSetStatus(p, "Ring 1/4  12/96", "TT:60d  Arm:30d");
@@ -68,9 +69,30 @@ int roll(int n) {
   return static_cast<int>((g_seed >> 16) % static_cast<uint32_t>(n));
 }
 
+void changeMenu(ScreenMenu& menu) {
+  static const char* const WORDS[] = {"", "on", "off", "15 min", "Brightness", "172.16.100.100", "WgWgWgWgWgWgWgWgW"};
+  constexpr int WORD_COUNT = static_cast<int>(sizeof(WORDS) / sizeof(WORDS[0]));
+  switch (roll(6)) {
+    case 0: menu.open = !menu.open; break;
+    case 1: menu.setting = !menu.setting; break;
+    case 2: menu.level = roll(1002) - 1; break;
+    case 3: menu.count = roll(ScreenMenu::LINES + 1); break;
+    case 4: screenCopyText(menu.title, sizeof(menu.title), WORDS[roll(WORD_COUNT)]); break;
+    default: {
+      ScreenMenuLine& line = menu.lines[roll(ScreenMenu::LINES)];
+      screenCopyText(line.label, sizeof(line.label), WORDS[roll(WORD_COUNT)]);
+      screenCopyText(line.value, sizeof(line.value), WORDS[roll(WORD_COUNT)]);
+      line.icon = static_cast<ScreenIcon>(roll(SCREEN_ICON_INFO + 1));
+      line.more = roll(2) == 1;
+      break;
+    }
+  }
+  menu.chosen = roll(ScreenMenu::LINES);
+}
+
 void changeSomething(ScreenPage& p) {
   char text[32];
-  switch (roll(11)) {
+  switch (roll(14)) {
     case 0: screenSetStatus(p, LINES[roll(LINE_COUNT)], LINES[roll(LINE_COUNT)]); break;
     case 1: screenFormatDegrees(p.arm, static_cast<float>(roll(1000)) / 10.0f - 10.0f, false); break;
     case 2: screenFormatDegrees(p.table, static_cast<float>(roll(9000)) / 10.0f - 450.0f, true); break;
@@ -81,6 +103,7 @@ void changeSomething(ScreenPage& p) {
     case 7: p.locked = roll(2) == 1; break;
     case 8: p.timeLeft = roll(1002) - 1; break;
     case 9: p.signal = roll(5); break;
+    case 10: case 11: case 12: changeMenu(p.menu); break;
     default:
       snprintf(text, sizeof(text), "Ring %d/4  %d/96", 1 + roll(4), roll(97));
       screenSetStatus(p, text, "TT:60d  Arm:30d");
@@ -241,7 +264,7 @@ static void test_words_stay_inside_the_gauge() {
 static void test_the_first_drawing_is_complete_and_then_stops() {
   ScreenPainter painter;
   FakeScreen screen(true);
-  const DrawResult first = drawAll(painter, samplePage(), screen);
+  const DrawResult first = drawAll(painter, scanPage(), screen);
   TEST_ASSERT_NULL(first.error);
   TEST_ASSERT_EQUAL_INT(1, screen.updates);  // Becomes visible in one piece
   TEST_ASSERT_LESS_THAN(2400, static_cast<int>(first.bytes));  // Under 0.21 s at 115200 baud
@@ -249,13 +272,13 @@ static void test_the_first_drawing_is_complete_and_then_stops() {
                             "172.16.0.10", "Hold: stop"}) {
     TEST_ASSERT_TRUE(screen.shows(words));
   }
-  TEST_ASSERT_EQUAL_INT(0, drawAll(painter, samplePage(), screen, 5000).commands);
+  TEST_ASSERT_EQUAL_INT(0, drawAll(painter, scanPage(), screen, 5000).commands);
 }
 
 static void test_only_the_changed_part_is_sent() {
   ScreenPainter painter;
   FakeScreen screen(true);
-  ScreenPage page = samplePage();
+  ScreenPage page = scanPage();
   drawAll(painter, page, screen);
   screenFormatDegrees(page.table, 63.75f, true);
   const DrawResult turned = drawAll(painter, page, screen);
@@ -271,7 +294,7 @@ static void test_only_the_changed_part_is_sent() {
 static void test_the_light_circles_only_while_nothing_else_is_shown() {
   ScreenPainter painter;
   FakeScreen screen(true);
-  ScreenPage page = samplePage();
+  ScreenPage page = scanPage();
   screenSetStatus(page, "Ready", "Press to scan");
   drawAll(painter, page, screen);
   for (uint32_t i = 1; i <= 100; i++) {
@@ -288,7 +311,7 @@ static void test_every_field_at_full_length_stays_in_its_place() {
   static const char WIDE[] = "WgWgWgWgWgWgWgWgWgWgWgWgWgWgWgWgWgWgWgWg";
   for (int locked = 0; locked < 2; locked++) {
     for (const char* hint1 : {"", WIDE}) {
-      ScreenPage page = samplePage();
+      ScreenPage page = scanPage();
       screenCopyText(page.name, sizeof(page.name), WIDE);
       screenCopyText(page.line1, sizeof(page.line1), WIDE);
       screenCopyText(page.line2, sizeof(page.line2), WIDE);
@@ -308,12 +331,78 @@ static void test_every_field_at_full_length_stays_in_its_place() {
   }
 }
 
+static void test_the_menu_shows_its_lines() {
+  ScreenPainter painter;
+  FakeScreen screen(true);
+  TEST_ASSERT_NULL(drawAll(painter, samplePage(READY), screen).error);
+  const DrawResult opened = drawAll(painter, samplePage(MENU), screen);
+  TEST_ASSERT_NULL(opened.error);
+  TEST_ASSERT_EQUAL_INT(2, screen.updates);  // The status and the menu, each in one piece
+  TEST_ASSERT_LESS_THAN(2400, static_cast<int>(opened.bytes));  // Under 0.21 s at 115200 baud
+  for (const char* words : {"Menu", "Close", "Scan", "Move", "Light", "Screen", "Rig", "About", "how many photos"}) {
+    TEST_ASSERT_TRUE(screen.shows(words));
+  }
+  TEST_ASSERT_FALSE(screen.shows("off"));  // Drawn as a switch
+  TEST_ASSERT_FALSE(screen.shows("Ready"));
+  TEST_ASSERT_EQUAL_INT(0, drawAll(painter, samplePage(MENU), screen, 5000).commands);  // No light circles here
+
+  TEST_ASSERT_NULL(drawAll(painter, samplePage(MENU_SCREEN), screen).error);
+  TEST_ASSERT_TRUE(screen.shows("Brightness") && screen.shows("70%") && screen.shows("15 min") && !screen.shows("Rig"));
+}
+
+static void test_turning_the_knob_redraws_two_lines() {
+  ScreenPainter painter;
+  FakeScreen screen(true);
+  ScreenPage page = samplePage(MENU);
+  drawAll(painter, page, screen);
+  for (page.menu.chosen = 0; page.menu.chosen < page.menu.count; page.menu.chosen++) {
+    const DrawResult r = drawAll(painter, page, screen);
+    TEST_ASSERT_NULL(r.error);
+    TEST_ASSERT_TRUE(r.commands > 0 && r.bytes < 800);  // Under 70 ms
+  }
+}
+
+static void test_a_value_is_set_in_the_gauge() {
+  ScreenPainter painter;
+  FakeScreen screen(true);
+  ScreenPage page = samplePage(SETTING);
+  TEST_ASSERT_NULL(drawAll(painter, page, screen).error);
+  TEST_ASSERT_TRUE(screen.shows("70%") && screen.shows("Brightness") && screen.shows("Press: keep"));
+  screenCopyText(page.menu.lines[page.menu.chosen].value, sizeof(page.menu.lines[0].value), "80%");
+  page.menu.level = 778;
+  const DrawResult r = drawAll(painter, page, screen);
+  TEST_ASSERT_NULL(r.error);
+  TEST_ASSERT_TRUE(screen.shows("80%") && !screen.shows("70%"));
+  TEST_ASSERT_LESS_THAN(300, static_cast<int>(r.bytes));
+  page.menu.chosen = -1;  // Nonsense from the rig is not drawn, but does no harm
+  TEST_ASSERT_NULL(drawAll(painter, page, screen).error);
+}
+
+static void test_the_longest_menu_texts_stay_in_their_places() {
+  static const char WIDE[] = "WgWgWgWgWgWgWgWgWg";
+  for (int icon = SCREEN_ICON_NONE; icon <= SCREEN_ICON_INFO; icon++) {
+    ScreenPage page = samplePage(MENU);
+    screenCopyText(page.menu.title, sizeof(page.menu.title), WIDE);
+    screenCopyText(page.hint1, sizeof(page.hint1), WIDE);
+    page.menu.count = 0;
+    for (int i = 0; i < ScreenMenu::LINES; i++) {
+      sampleLine(page.menu, i < 3 ? WIDE : "", i == 1 ? "" : WIDE, static_cast<ScreenIcon>(icon), i % 2 == 0);
+    }
+    for (int setting = 0; setting < 2; setting++) {
+      page.menu.setting = setting == 1;
+      ScreenPainter painter;
+      FakeScreen screen(true);
+      TEST_ASSERT_NULL(drawAll(painter, page, screen).error);
+    }
+  }
+}
+
 static void test_changes_in_the_middle_of_drawing_leave_nothing_behind() {
-  for (uint32_t run = 1; run <= 80; run++) {
+  for (uint32_t run = 1; run <= 200; run++) {
     g_seed = run;
     ScreenPainter painter;
     FakeScreen screen(true);
-    ScreenPage page = samplePage();
+    ScreenPage page = scanPage();
     uint8_t frame[SCREEN_FRAME_MAX];
     uint32_t now = 0;
     for (int step = 0; step < 400; step++) {
@@ -335,10 +424,10 @@ static void test_changes_in_the_middle_of_drawing_leave_nothing_behind() {
 static void test_reset_draws_everything_again() {
   ScreenPainter painter;
   FakeScreen before(true);
-  const int first = drawAll(painter, samplePage(), before).commands;
+  const int first = drawAll(painter, scanPage(), before).commands;
   painter.reset();
   FakeScreen after(true);  // As if the screen had been switched off and on
-  TEST_ASSERT_EQUAL_INT(first, drawAll(painter, samplePage(), after).commands);
+  TEST_ASSERT_EQUAL_INT(first, drawAll(painter, scanPage(), after).commands);
   TEST_ASSERT_TRUE(after.looksLike(before));
 }
 
@@ -358,6 +447,10 @@ int main() {
   RUN_TEST(test_only_the_changed_part_is_sent);
   RUN_TEST(test_the_light_circles_only_while_nothing_else_is_shown);
   RUN_TEST(test_every_field_at_full_length_stays_in_its_place);
+  RUN_TEST(test_the_menu_shows_its_lines);
+  RUN_TEST(test_turning_the_knob_redraws_two_lines);
+  RUN_TEST(test_a_value_is_set_in_the_gauge);
+  RUN_TEST(test_the_longest_menu_texts_stay_in_their_places);
   RUN_TEST(test_changes_in_the_middle_of_drawing_leave_nothing_behind);
   RUN_TEST(test_reset_draws_everything_again);
   return UNITY_END();

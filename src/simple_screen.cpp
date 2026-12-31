@@ -13,6 +13,8 @@ constexpr int LETTER_H = 8;
 constexpr int ARM_LETTERS = 10;              // "Arm -30.0", and a space
 constexpr int TABLE_LETTERS = 11;            // "Table 247.5"
 constexpr int ROOMY_HEIGHT = 120;            // From here on there is room for everything
+constexpr int ROW_PITCH = 10;                // Rows on a small screen, and the closest ones on any other
+constexpr int MENU_LETTERS = 19;             // "> Photos  In Studio"
 constexpr unsigned long ASK_AGAIN_MS = 1000UL;
 
 // Dark on purpose: a bright screen next to the table would light the part being photographed
@@ -43,7 +45,7 @@ uint16_t toneColor(ScreenTone tone) {
 uint16_t SimpleScreen::paper() const { return inColor() ? COLOR_PAGE : 0x0000; }
 uint16_t SimpleScreen::inkOf(uint16_t color) const { return inColor() ? color : 0xFFFF; }
 
-void SimpleScreen::place(FieldId id, int x, int y, int w, int h, int biggest, Align align) {
+void SimpleScreen::place(int id, int x, int y, int w, int h, int biggest, Align align) {
   Field& f = m_fields[id];
   f.x = static_cast<int16_t>(x);
   f.y = static_cast<int16_t>(y);
@@ -61,38 +63,88 @@ void SimpleScreen::placeBar(BarId id, int x, int y, int w, int h) {
   b.h = static_cast<int16_t>(h);
 }
 
-void SimpleScreen::arrange(Size size) {
-  m_size = size;
+// Starts again with an empty screen
+void SimpleScreen::arrange() {
   for (Field& f : m_fields) f = Field();
   for (Bar& b : m_bars) b = Bar();
   m_signalX = -1;
-  const int w = size.width;
-  const int h = size.height;
+  m_signal = -1;
+  m_cleared = false;
+  if (m_list) {
+    arrangeMenu();
+  } else {
+    arrangeStatus();
+  }
+}
 
-  if (h < ROOMY_HEIGHT) {  // Rows of 10 pixels, the most important ones first
-    const int rows = h / 10;
+// The first row and the last two of a roomy screen. The status and the menu share them. Returns where the last two start.
+int SimpleScreen::placeEdges(int unit) {
+  const int row = LETTER_H * unit;
+  const int gap = 2 * unit;
+  const int edge = 3 * unit;
+  const int inside = m_size.width - 2 * edge;
+  const int barsWide = 4 * 3 * unit;  // The Wi-Fi bars take the right end of the first row
+  m_signalX = m_size.width - edge - barsWide;
+  m_signalUnit = unit;
+  place(F_NAME, edge, edge, inside - barsWide - gap, row, unit, LEFT);
+  const int last = m_size.height - edge - row;
+  place(F_HINT2, edge, last, inside, row, unit, CENTER);
+  place(F_HINT1, edge, last - row - gap, inside, row, unit, CENTER);
+  return last - row - gap;
+}
+
+// As many lines as fit. If the menu has more, menuLine() moves it along.
+void SimpleScreen::arrangeMenu() {
+  const bool roomy = m_size.height >= ROOMY_HEIGHT;
+  const int unit = larger(1, smaller(m_size.width, m_size.height) / ROOMY_HEIGHT);
+  const int edge = roomy ? 3 * unit : 0;
+  int top = 0;
+  int bottom = m_size.height;
+  if (roomy) {
+    top = edge + (LETTER_H + 4) * unit;
+    bottom = placeEdges(unit) - 4 * unit;
+  } else if (m_size.height >= 5 * ROW_PITCH) {
+    place(F_NAME, 0, 0, m_size.width, LETTER_H, 1, LEFT);
+    top = ROW_PITCH;
+  }
+  const int inside = m_size.width - 2 * edge;
+  const int room = bottom - top;
+  const int size = larger(1, smaller(inside / (MENU_LETTERS * LETTER_W), room / (ScreenMenu::LINES * ROW_PITCH)));
+  m_menuRows = smaller(ScreenMenu::LINES, room / (ROW_PITCH * size));
+  const int pitch = smaller(room / m_menuRows, 14 * size);
+  for (int i = 0; i < m_menuRows; i++) {
+    place(F_MENU + i, edge, top + i * pitch, inside, LETTER_H * size, size, LEFT);
+  }
+}
+
+void SimpleScreen::arrangeStatus() {
+  const int w = m_size.width;
+  const int h = m_size.height;
+
+  if (h < ROOMY_HEIGHT) {  // The most important ones first
+    const int rows = h / ROW_PITCH;
     const int table = TABLE_LETTERS * LETTER_W;
     const bool bigTitle = rows >= 6;
     int y = 0;
     place(F_LINE1, 0, y, w, bigTitle ? 16 : 8, bigTitle ? 2 : 1, CENTER);
-    y += bigTitle ? 18 : 10;
+    y += bigTitle ? ROW_PITCH + 8 : ROW_PITCH;
     int left = rows - (bigTitle ? 2 : 1);
     if (left-- > 0) {
       place(F_LINE2, 0, y, w, 8, 1, CENTER);
-      y += 10;
+      y += ROW_PITCH;
     }
     if (left-- > 0) {
       place(F_ADDRESS, 0, y, w, 8, 1, CENTER);
-      y += 10;
+      y += ROW_PITCH;
     }
     if (left-- > 0) {
       place(F_ARM, 0, y, w - table, 8, 1, LEFT);
       place(F_TABLE, w - table, y, table, 8, 1, RIGHT);
-      y += 10;
+      y += ROW_PITCH;
     }
     if (left-- > 0) {
       place(F_HINT1, 0, y, w, 8, 1, CENTER);
-      y += 10;
+      y += ROW_PITCH;
     }
     if (h - y >= 2) placeBar(B_PROGRESS, 0, h - 2, w, 2);
     return;
@@ -105,18 +157,8 @@ void SimpleScreen::arrange(Size size) {
   const int inside = w - 2 * edge;
   const int table = TABLE_LETTERS * LETTER_W * unit;
 
-  // The Wi-Fi bars take the right end of the first row
-  const int barsWide = 4 * 3 * unit;
-  m_signalX = w - edge - barsWide;
-  m_signalUnit = unit;
-  place(F_NAME, edge, edge, inside - barsWide - gap, row, unit, LEFT);
-
   // From the bottom up: what the knob does, the network, the angles
-  int bottom = h - edge;
-  bottom -= row;
-  place(F_HINT2, edge, bottom, inside, row, unit, CENTER);
-  bottom -= row + gap;
-  place(F_HINT1, edge, bottom, inside, row, unit, CENTER);
+  int bottom = placeEdges(unit);
   bottom -= row + 3 * gap;
   place(F_ADDRESS, edge, bottom, inside, row, unit, CENTER);
   bottom -= row + gap;
@@ -144,33 +186,66 @@ void SimpleScreen::arrange(Size size) {
         CENTER);
 }
 
-void SimpleScreen::wanted(const ScreenPage& page, int id, char out[24], uint16_t* ink) const {
+// The chosen line stays in the middle as long as there are more on both sides
+void SimpleScreen::menuLine(const ScreenMenu& menu, int row, char out[WORDS], uint16_t* ink) const {
+  const int line = larger(0, smaller(menu.chosen - m_menuRows / 2, menu.count - m_menuRows)) + row;
+  out[0] = '\0';
+  if (row >= m_menuRows || line >= menu.count || line >= ScreenMenu::LINES) return;
+  const Field& f = m_fields[F_MENU + row];
+  const int letters = smaller(static_cast<int>(WORDS) - 1, f.w / (LETTER_W * f.biggest));
+  const ScreenMenuLine& l = menu.lines[line];
+  const int value = smaller(static_cast<int>(strlen(l.value)), letters - 2);
+  const int label = larger(0, smaller(static_cast<int>(strlen(l.label)), letters - 2 - (value > 0 ? value + 1 : 0)));
+  memset(out, ' ', static_cast<size_t>(letters));
+  if (line == menu.chosen) out[0] = '>';
+  memcpy(out + 2, l.label, static_cast<size_t>(label));
+  memcpy(out + letters - value, l.value, static_cast<size_t>(value));
+  out[value > 0 ? letters : 2 + label] = '\0';
+  *ink = inkOf(line == menu.chosen ? COLOR_CYAN : COLOR_TEXT);
+}
+
+void SimpleScreen::wanted(const ScreenPage& page, int id, char out[WORDS], uint16_t* ink) const {
   *ink = inkOf(COLOR_MUTED);
+  out[0] = '\0';
   if (page.starting && !page.urgent) {  // The start picture: a name, what the rig is doing, and the version
     if (id == F_LINE1) *ink = inkOf(COLOR_CYAN);
     if (id == F_LINE2) *ink = inkOf(COLOR_TEXT);
-    screenCopyText(out, 24, id == F_LINE1 ? "OrbitScan" : (id == F_LINE2 ? page.note : (id == F_HINT2 ? page.version : "")));
+    screenCopyText(out, WORDS, id == F_LINE1 ? "OrbitScan" : (id == F_LINE2 ? page.note : (id == F_HINT2 ? page.version : "")));
+    return;
+  }
+  if (page.menu.open) {  // The title, the hints, and either the lines or the one value that is being set
+    const ScreenMenu& menu = page.menu;
+    if (id >= F_MENU) menuLine(menu, id - F_MENU, out, ink);
+    if (id == F_NAME) screenCopyText(out, WORDS, menu.title);
+    if (id == F_HINT1) screenCopyText(out, WORDS, page.hint1);
+    if (id == F_HINT2) screenCopyText(out, WORDS, page.hint2);
+    if (menu.setting && menu.chosen >= 0 && menu.chosen < ScreenMenu::LINES) {
+      if (id == F_LINE1) *ink = inkOf(COLOR_CYAN);
+      if (id == F_LINE1) screenCopyText(out, WORDS, menu.lines[menu.chosen].value);
+      if (id == F_LINE2) screenCopyText(out, WORDS, menu.lines[menu.chosen].label);
+    }
     return;
   }
   switch (id) {
-    case F_NAME: screenCopyText(out, 24, page.name); return;
+    case F_NAME: screenCopyText(out, WORDS, page.name); return;
     case F_LINE1:
       *ink = inkOf(toneColor(page.tone));
-      screenCopyText(out, 24, page.line1);
+      screenCopyText(out, WORDS, page.line1);
       return;
     case F_LINE2:
       *ink = inkOf(COLOR_TEXT);
-      screenCopyText(out, 24, page.line2);
+      screenCopyText(out, WORDS, page.line2);
       return;
-    case F_ARM: snprintf(out, 24, page.arm[0] == '\0' ? "%s" : "Arm %s", page.arm); return;
-    case F_TABLE: snprintf(out, 24, page.table[0] == '\0' ? "%s" : "Table %s", page.table); return;
-    case F_NETWORK: screenCopyText(out, 24, page.network); return;
+    case F_ARM: snprintf(out, WORDS, page.arm[0] == '\0' ? "%s" : "Arm %s", page.arm); return;
+    case F_TABLE: snprintf(out, WORDS, page.table[0] == '\0' ? "%s" : "Table %s", page.table); return;
+    case F_NETWORK: screenCopyText(out, WORDS, page.network); return;
     case F_ADDRESS:
       *ink = inkOf(COLOR_TEXT);
-      screenCopyText(out, 24, page.address);
+      screenCopyText(out, WORDS, page.address);
       return;
-    case F_HINT1: screenCopyText(out, 24, page.hint1); return;
-    default: screenCopyText(out, 24, page.hint2); return;
+    case F_HINT1: screenCopyText(out, WORDS, page.hint1); return;
+    case F_HINT2: screenCopyText(out, WORDS, page.hint2); return;
+    default: return;
   }
 }
 
@@ -195,6 +270,12 @@ bool SimpleScreen::drawBar(Bar& bar, int thousandths, uint16_t color) {
 
 // Draws one thing that is not up to date. Returns false when everything is.
 bool SimpleScreen::drawNext(const ScreenPage& page) {
+  const bool intro = page.starting && !page.urgent;
+  const bool menu = page.menu.open && !intro;
+  if (m_list != (menu && !page.menu.setting)) {
+    m_list = !m_list;
+    arrange();
+  }
   if (!m_cleared) {
     m_cleared = true;
     fill(0, 0, m_size.width, m_size.height, paper());
@@ -203,7 +284,7 @@ bool SimpleScreen::drawNext(const ScreenPage& page) {
   for (int i = 0; i < FIELDS; i++) {
     Field& f = m_fields[i];
     if (f.w <= 0) continue;
-    char words[24];
+    char words[WORDS];
     uint16_t ink = 0;
     wanted(page, i, words, &ink);
     int size = f.biggest;
@@ -220,9 +301,9 @@ bool SimpleScreen::drawNext(const ScreenPage& page) {
     text(x, f.y + (f.h - LETTER_H * size) / 2, size, ink, paper(), words);
     return true;
   }
-  const bool intro = page.starting && !page.urgent;
-  if (drawBar(m_bars[B_PROGRESS], intro ? -1 : page.progress, inkOf(toneColor(page.tone)))) return true;
-  if (drawBar(m_bars[B_TIME_LEFT], intro ? -1 : page.timeLeft, inkOf(COLOR_CYAN))) return true;
+  const int progress = menu ? page.menu.level : page.progress;
+  if (drawBar(m_bars[B_PROGRESS], intro ? -1 : progress, inkOf(menu ? COLOR_CYAN : toneColor(page.tone)))) return true;
+  if (drawBar(m_bars[B_TIME_LEFT], intro || menu ? -1 : page.timeLeft, inkOf(COLOR_CYAN))) return true;
   const int signal = intro ? 0 : page.signal;
   if (m_signalX >= 0 && m_signal != signal) {
     const int step = m_signal < 0 ? 0 : (signal > m_signal ? m_signal : m_signal - 1);
@@ -264,17 +345,17 @@ void SimpleScreen::service(const ScreenPage& page) {
     m_askedMs = now();
     const Size size = open(m_pins);
     if (size.width <= 0 || size.height <= 0) return;
-    arrange(size);
+    m_size = size;
+    m_list = false;
+    arrange();
     m_open = true;
-    m_cleared = false;
     m_unseen = false;
-    m_lit = true;
-    m_signal = -1;
+    m_light = 100;
     return;
   }
-  if (page.backlight != m_lit) {
-    m_lit = page.backlight;
-    light(m_lit);
+  if (page.light != m_light) {
+    m_light = page.light;
+    light(m_light);
   }
   if (drawNext(page)) {
     m_unseen = true;

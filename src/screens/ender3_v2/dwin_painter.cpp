@@ -8,21 +8,11 @@
 
 namespace orbitscan {
 
+using namespace dwin;
+
 namespace {
 
 constexpr float PI_F = 3.14159265f;
-
-constexpr uint16_t COLOR_CARD = screenRgb(18, 27, 42);
-constexpr uint16_t COLOR_TEXT = screenRgb(241, 245, 249);
-constexpr uint16_t COLOR_MUTED = screenRgb(138, 156, 182);
-constexpr uint16_t COLOR_LABEL = screenRgb(104, 122, 150);
-constexpr uint16_t COLOR_CYAN = screenRgb(34, 211, 238);
-constexpr uint16_t COLOR_BLUE = screenRgb(59, 130, 246);
-constexpr uint16_t COLOR_DEEP = screenRgb(30, 64, 140);
-constexpr uint16_t COLOR_DIM = screenRgb(44, 60, 86);
-constexpr uint16_t COLOR_GREEN = screenRgb(52, 211, 153);
-constexpr uint16_t COLOR_AMBER = screenRgb(251, 191, 36);
-constexpr uint16_t COLOR_RED = screenRgb(248, 80, 80);
 
 // Colors a gauge dot can have. The plain dot is small, the others are bigger and round.
 enum DotColor : uint8_t { D_NONE, D_PLAIN, D_DEEP, D_BLUE, D_CYAN, D_WHITE, D_GREEN, D_AMBER, D_RED };
@@ -31,11 +21,6 @@ constexpr uint16_t DOT_COLORS[] = {SCREEN_COLOR_PAGE, COLOR_DIM,   COLOR_DEEP,  
 
 constexpr uint32_t LIGHT_STEP_MS = 85;
 
-// Letters with a tail (g, p, y) reach this far below their box in the font the screen comes with
-constexpr int TAIL_ROWS = 1;
-
-constexpr uint16_t CARD_LEFT = 10;
-constexpr uint16_t CARD_RIGHT = SCREEN_W - 1 - CARD_LEFT;
 constexpr uint16_t TILE_TOP = 288;
 constexpr uint16_t TILE_BOTTOM = 347;
 constexpr uint16_t TILE_WIDTH = 122;
@@ -80,8 +65,6 @@ constexpr int DIAL_Y[2] = {TILE_TOP + 41, TILE_TOP + 30};
 
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
 
-int textWidth(const char* text, ScreenFont font) { return static_cast<int>(strlen(text)) * screenFontWidth(font); }
-
 // Middle of a gauge dot; dot 0 is at the top and they go around clockwise
 void dotAt(int index, int* x, int* y) {
   const float a = 2.0f * PI_F * index / GAUGE_DOTS;
@@ -99,22 +82,23 @@ ScreenFont fontFor(size_t length, int room) {
   return SCREEN_FONT_10X20;
 }
 
-// Copies as much of the text as fits next to each other in the room
-void copyWhatFits(char* dst, size_t dstSize, const char* text, int room, ScreenFont font) {
-  const size_t most = static_cast<size_t>(room / screenFontWidth(font)) + 1;
-  screenCopyText(dst, most < dstSize ? most : dstSize, text);
-}
-
-size_t fillBox(uint16_t color, int x0, int y0, int x1, int y1, uint8_t* out, size_t cap) {
-  return screenFillRect(color, static_cast<uint16_t>(x0), static_cast<uint16_t>(y0), static_cast<uint16_t>(x1),
-                        static_cast<uint16_t>(y1), out, cap);
-}
-
-size_t drawLine(uint16_t color, const int* xy, int points, uint8_t* out, size_t cap) {
-  ScreenCommand c(0x03, out, cap);
-  c.word(color);
-  for (int i = 0; i < 2 * points; i++) c.word(static_cast<uint16_t>(xy[i]));
-  return c.end();
+// What the menu has in common with the status page: the title in place of the name, the Wi-Fi bars and the hints. The
+// value that is being set goes into the gauge.
+ScreenPage menuPage(const ScreenPage& want) {
+  const ScreenMenu& menu = want.menu;
+  ScreenPage page;
+  page.menu.open = true;
+  page.signal = want.signal;
+  screenCopyText(page.name, sizeof(page.name), menu.title);
+  screenCopyText(page.hint1, sizeof(page.hint1), want.hint1);
+  screenCopyText(page.hint2, sizeof(page.hint2), want.hint2);
+  if (menu.setting && menu.chosen >= 0 && menu.chosen < ScreenMenu::LINES) {
+    screenCopyText(page.line1, sizeof(page.line1), menu.lines[menu.chosen].value);
+    screenCopyText(page.line2, sizeof(page.line2), menu.lines[menu.chosen].label);
+    page.tone = SCREEN_TONE_BUSY;
+    page.progress = menu.level < 0 ? 0 : menu.level;
+  }
+  return page;
 }
 
 }  // namespace
@@ -131,8 +115,8 @@ bool ScreenAnswerScanner::feed(uint8_t value) {
   return true;
 }
 
-// While photos are taken the percentage is the big line. Otherwise the first status line is, in the largest
-// letters that fit, on two lines if that makes them bigger.
+// While photos are taken the percentage is the big line. Otherwise the first status line is, or the value that is being
+// set, in the largest letters that fit, on two lines if that makes them bigger.
 void screenArrangeWords(const ScreenPage& page, ScreenWords& words) {
   char first[17];
   size_t from = 0;
@@ -148,7 +132,7 @@ void screenArrangeWords(const ScreenPage& page, ScreenWords& words) {
   constexpr int ROOM_ONE = 178;  // Free width across the middle of the gauge
   constexpr int ROOM_TWO = 164;
 
-  if (page.progress >= 0 && page.tone == SCREEN_TONE_BUSY) {
+  if (page.progress >= 0 && page.tone == SCREEN_TONE_BUSY && !page.menu.open) {
     snprintf(words.text[0], sizeof(words.text[0]), "%d%%", (page.progress > 1000 ? 1000 : page.progress) / 10);
     words.font[0] = SCREEN_FONT_32X64;
     screenCopyText(words.text[2], sizeof(words.text[2]), first);
@@ -199,24 +183,24 @@ uint16_t ScreenPainter::paperOf(int slot) {
                                                                                       : SCREEN_COLOR_PAGE;
 }
 
-// Everything that never changes: background, cards, labels and the knob
+// Everything that stays the same: the background, the cards and labels of the status page, and the knob
 size_t ScreenPainter::nextFixed(uint8_t* out, size_t cap) {
   int step = m_fixedStep++;
   if (step == 0) return screenPortrait(out, cap);
   if (step == 1) return screenClear(SCREEN_COLOR_PAGE, out, cap);
   step -= 2;
-  if (step < 3 * CARD_COUNT) {  // Three boxes on top of each other make a card with round corners
-    const Box& b = CARDS[step / 3];
-    const int in = (step % 3 == 0) ? 4 : (step % 3 == 1 ? 1 : 0);
-    const int cut = (step % 3 == 0) ? 0 : (step % 3 == 1 ? 1 : 4);
-    return fillBox(COLOR_CARD, b.x0 + in, b.y0 + cut, b.x1 - in, b.y1 - cut, out, cap);
+  if (m_look == STATUS) {
+    if (step < ROUND_STEPS * CARD_COUNT) {
+      const Box& b = CARDS[step / ROUND_STEPS];
+      return fillRoundBox(step % ROUND_STEPS, COLOR_CARD, b.x0, b.y0, b.x1, b.y1, 4, out, cap);
+    }
+    step -= ROUND_STEPS * CARD_COUNT;
+    if (step < LABEL_COUNT) {
+      return screenText(SCREEN_FONT_8X16, COLOR_LABEL, COLOR_CARD, LABELS[step].x, LABELS[step].y, LABELS[step].text,
+                        out, cap);
+    }
+    step -= LABEL_COUNT;
   }
-  step -= 3 * CARD_COUNT;
-  if (step < LABEL_COUNT) {
-    return screenText(SCREEN_FONT_8X16, COLOR_LABEL, COLOR_CARD, LABELS[step].x, LABELS[step].y, LABELS[step].text, out,
-                      cap);
-  }
-  step -= LABEL_COUNT;
   constexpr int KNOB_X = CARD_LEFT + 13;
   constexpr int KNOB_Y = HINT_TOP + 22;
   switch (step) {
@@ -450,15 +434,27 @@ size_t ScreenPainter::nextDot(const ScreenPage& want, uint32_t nowMs, uint8_t* o
 }
 
 size_t ScreenPainter::next(const ScreenPage& want, uint32_t nowMs, uint8_t* out, size_t cap) {
+  const Look look = !want.menu.open ? STATUS : (want.menu.setting ? SETTING : LIST);
+  if (look != m_look) {
+    reset();
+    m_look = look;
+  }
   size_t len = 0;
   if (m_fixedStep >= 0) len = nextFixed(out, cap);
-  if (len == 0) len = nextText(want, out, cap);
-  if (len == 0) len = nextLock(want.locked, out, cap);
-  if (len == 0) len = nextTimeLeft(want.timeLeft, out, cap);
-  if (len == 0) len = nextSignal(want, out, cap);
-  if (len == 0) len = nextDial(0, want.arm, out, cap);
-  if (len == 0) len = nextDial(1, want.table, out, cap);
-  if (len == 0) len = nextDot(want, nowMs, out, cap);
+  if (look == STATUS) {
+    if (len == 0) len = nextText(want, out, cap);
+    if (len == 0) len = nextLock(want.locked, out, cap);
+    if (len == 0) len = nextTimeLeft(want.timeLeft, out, cap);
+    if (len == 0) len = nextSignal(want, out, cap);
+    if (len == 0) len = nextDial(0, want.arm, out, cap);
+    if (len == 0) len = nextDial(1, want.table, out, cap);
+    if (len == 0) len = nextDot(want, nowMs, out, cap);
+  } else if (len == 0) {
+    const ScreenPage page = menuPage(want);
+    len = nextText(page, out, cap);
+    if (len == 0) len = nextSignal(page, out, cap);
+    if (len == 0) len = look == LIST ? m_list.next(want.menu, out, cap) : nextDot(page, nowMs, out, cap);
+  }
   if (len > 0) {
     m_needsUpdate = true;
     return len;

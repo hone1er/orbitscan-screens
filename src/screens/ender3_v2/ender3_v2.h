@@ -63,7 +63,7 @@ class Ender3V2Screen : public ScreenDriver {
   unsigned long m_lastRepaintMs = 0UL;
   uint8_t m_pending[SCREEN_FRAME_MAX];  // The next command, waiting for room
   size_t m_pendingLen = 0;
-  bool m_backlightSent = true;
+  int m_lightSent = -1;                 // Percent, or -1 when nobody knows how bright the screen is
 };
 
 ScreenDriver& ender3V2Screen();
