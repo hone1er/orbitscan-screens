@@ -17,15 +17,30 @@ Unplug the power of the rig first. The names are printed next to the plug on the
 | DIN (some versions: RX) | GPIO 33 | through 1 kΩ |
 | DOUT (some versions: TX) | GPIO 32 | through 1 kΩ |
 | ENT | GPIO 27 | through 1 kΩ. This is the button in the knob |
+| A | GPIO 4 | through 1 kΩ. For turning the knob |
+| B | GPIO 5 | through 1 kΩ. For turning the knob |
 
-**Measure first.** Connect only 5V and GND, then measure DOUT and ENT against GND. DOUT is close to 3.3 V. ENT is only a
-contact, so it usually shows almost nothing. If one of them shows 5 V, do not connect it: it would damage the ESP32.
+**Measure first.** Connect only 5V and GND, then measure DOUT, ENT, A and B against GND. DOUT is close to 3.3 V. The
+others are only contacts, so they usually show almost nothing. If one of them shows 5 V, do not connect it: it would
+damage the ESP32.
 
-Turning the knob (A and B) is not used yet.
+A and B are only for the menu, everything else works without them. The small 1602 text display uses the same two pins,
+so a rig has either that display or the menu.
 
 ## Check it
 
 After power-up a phone circles a nut, and then the status page appears. The rig finds the screen by itself.
+
+| Knob | What it does |
+| :--- | :--- |
+| Press | Starts a scan |
+| Press twice, quickly | Shows the hidden Wi-Fi details for 20 seconds |
+| Hold | Stops the motors, at any time |
+| Turn | Opens the menu. Turn to choose, press to select |
+
+![The menu](menu.png)
+
+If something does not work:
 
 | What you see | Where to look |
 | :--- | :--- |
@@ -33,6 +48,8 @@ After power-up a phone circles a nut, and then the status page appears. The rig 
 | The Creality logo stays | DIN: is the wire firm, and does it go to GPIO 33? |
 | The page is not found, or the log says that the screen stopped answering | DOUT and GPIO 32 |
 | Nothing happens when you press the knob | ENT and GPIO 27 |
+| Nothing happens when you turn the knob | A and GPIO 4, B and GPIO 5. During a scan the menu stays closed |
+| The knob goes the wrong way | Menu → Screen → Reverse knob, or swap A and B |
 
 ## Start picture and font (optional)
 

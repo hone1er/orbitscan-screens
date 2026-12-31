@@ -24,7 +24,11 @@ Every folder in [`screens`](screens) explains how to connect that screen, and ha
 
 The rig software already contains this library. There is nothing to install.
 
-To try a screen on any ESP32 without a rig, run the demo. It plays a whole scan:
+With a knob, a screen also has a menu: start a scan, move the table and the arm, and change settings.
+
+![The menu on an Ender 3 V2 screen](screens/ender3-v2/menu.png)
+
+To try a screen on any ESP32 without a rig, run the demo. It plays the menu and a whole scan:
 
 ```bash
 pio run -d examples/demo -t upload

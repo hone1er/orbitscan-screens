@@ -339,7 +339,7 @@ static void test_the_menu_shows_its_lines() {
   TEST_ASSERT_NULL(opened.error);
   TEST_ASSERT_EQUAL_INT(2, screen.updates);  // The status and the menu, each in one piece
   TEST_ASSERT_LESS_THAN(2400, static_cast<int>(opened.bytes));  // Under 0.21 s at 115200 baud
-  for (const char* words : {"Menu", "Close", "Scan", "Move", "Light", "Screen", "Rig", "About", "how many photos"}) {
+  for (const char* words : {"Menu", "Close", "Scan", "Move", "Light", "Screen", "Rig", "About", "Press: select"}) {
     TEST_ASSERT_TRUE(screen.shows(words));
   }
   TEST_ASSERT_FALSE(screen.shows("off"));  // Drawn as a switch
@@ -367,9 +367,9 @@ static void test_a_value_is_set_in_the_gauge() {
   FakeScreen screen(true);
   ScreenPage page = samplePage(SETTING);
   TEST_ASSERT_NULL(drawAll(painter, page, screen).error);
-  TEST_ASSERT_TRUE(screen.shows("70%") && screen.shows("Brightness") && screen.shows("Press: keep"));
+  TEST_ASSERT_TRUE(screen.shows("70%") && screen.shows("Brightness") && screen.shows("Press: done"));
   screenCopyText(page.menu.lines[page.menu.chosen].value, sizeof(page.menu.lines[0].value), "80%");
-  page.menu.level = 778;
+  page.menu.level = 800;
   const DrawResult r = drawAll(painter, page, screen);
   TEST_ASSERT_NULL(r.error);
   TEST_ASSERT_TRUE(screen.shows("80%") && !screen.shows("70%"));
@@ -421,6 +421,39 @@ static void test_changes_in_the_middle_of_drawing_leave_nothing_behind() {
   }
 }
 
+// Before a motor starts, there is a moment to hide private details. Until it stops, nothing else is drawn.
+static void hideInAMoment(const ScreenPage& shown, const ScreenPage& hidden, int commandsBefore) {
+  constexpr size_t MOMENT = 28 * 115200 / 10000;  // Bytes in the 28 ms that flush() has for drawing
+  ScreenPainter painter;
+  FakeScreen screen(true);
+  uint8_t frame[SCREEN_FRAME_MAX];
+  for (int i = 0; i < commandsBefore; i++) {
+    const size_t len = painter.next(shown, 0, frame, sizeof(frame));
+    if (len > 0) TEST_ASSERT_NULL(screen.take(frame, len));
+  }
+  for (size_t sent = 0; sent < MOMENT;) {
+    const size_t len = painter.next(hidden, 0, frame, sizeof(frame));
+    if (len == 0) break;
+    TEST_ASSERT_NULL(screen.take(frame, len));
+    sent += len;
+  }
+  TEST_ASSERT_NULL(screen.take(frame, screenUpdate(frame, sizeof(frame))));
+  TEST_ASSERT_FALSE(screen.shows("172.16.") || screen.shows("Workshop"));
+}
+
+static void test_private_details_are_gone_in_a_moment() {
+  for (int before = 0; before < 200; before++) {  // Also when the page is only half drawn
+    hideInAMoment(samplePage(DETAILS), samplePage(READY), before);
+    ScreenPage hidden = samplePage(ABOUT);
+    for (hidden.menu.chosen = 0; hidden.menu.chosen < hidden.menu.count; hidden.menu.chosen++) {
+      ScreenPage shown = hidden;
+      screenCopyText(shown.menu.lines[1].value, sizeof(shown.menu.lines[1].value), "172.16.100.100");
+      screenCopyText(shown.menu.lines[2].value, sizeof(shown.menu.lines[2].value), "Workshop 5G");
+      hideInAMoment(shown, hidden, before);
+    }
+  }
+}
+
 static void test_reset_draws_everything_again() {
   ScreenPainter painter;
   FakeScreen before(true);
@@ -452,6 +485,7 @@ int main() {
   RUN_TEST(test_a_value_is_set_in_the_gauge);
   RUN_TEST(test_the_longest_menu_texts_stay_in_their_places);
   RUN_TEST(test_changes_in_the_middle_of_drawing_leave_nothing_behind);
+  RUN_TEST(test_private_details_are_gone_in_a_moment);
   RUN_TEST(test_reset_draws_everything_again);
   return UNITY_END();
 }

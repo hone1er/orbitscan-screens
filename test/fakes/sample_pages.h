@@ -5,7 +5,7 @@
 
 #include "screen_page.h"
 
-enum Sample { STARTING, READY, SCANNING, WAITING, STOPPED, FINISHED, DETAILS, SETUP, MENU, MENU_SCREEN, SETTING, SAMPLES };
+enum Sample { STARTING, READY, SCANNING, WAITING, STOPPED, FINISHED, DETAILS, SETUP, MENU, MENU_SCREEN, SETTING, ABOUT, SAMPLES };
 
 inline void sampleLine(orbitscan::ScreenMenu& menu, const char* label, const char* value,
                        orbitscan::ScreenIcon icon = orbitscan::SCREEN_ICON_NONE, bool more = false) {
@@ -29,8 +29,19 @@ inline void sampleMenu(orbitscan::ScreenPage& p, int sample) {
     sampleLine(p.menu, "Screen", "", SCREEN_ICON_SCREEN, true);
     sampleLine(p.menu, "Rig", "", SCREEN_ICON_RIG, true);
     sampleLine(p.menu, "About", "", SCREEN_ICON_INFO, true);
-    screenCopyText(p.hint1, sizeof(p.hint1), "Start one, or choose");
-    screenCopyText(p.hint2, sizeof(p.hint2), "how many photos");
+    screenCopyText(p.hint1, sizeof(p.hint1), "Turn: choose");
+    screenCopyText(p.hint2, sizeof(p.hint2), "Press: select");
+    return;
+  }
+  if (sample == ABOUT) {
+    screenCopyText(p.menu.title, sizeof(p.menu.title), "About");
+    sampleLine(p.menu, "Back", "", SCREEN_ICON_BACK);
+    sampleLine(p.menu, "Address", "hidden");
+    sampleLine(p.menu, "Wi-Fi", "hidden");
+    sampleLine(p.menu, "Signal", "-52 dBm");
+    sampleLine(p.menu, "Software", "v0.3.0");
+    screenCopyText(p.hint1, sizeof(p.hint1), "Turn: choose");
+    screenCopyText(p.hint2, sizeof(p.hint2), "Press: show");
     return;
   }
   screenCopyText(p.menu.title, sizeof(p.menu.title), "Screen");
@@ -38,11 +49,11 @@ inline void sampleMenu(orbitscan::ScreenPage& p, int sample) {
   sampleLine(p.menu, "Brightness", "70%");
   sampleLine(p.menu, "Dark after", "15 min");
   sampleLine(p.menu, "Privacy", "on");
-  sampleLine(p.menu, "Knob", "reversed");
+  sampleLine(p.menu, "Reverse knob", "off");
   p.menu.setting = sample == SETTING;
-  p.menu.level = p.menu.setting ? 667 : -1;
-  screenCopyText(p.hint1, sizeof(p.hint1), p.menu.setting ? "Turn: change" : "Press, then turn");
-  screenCopyText(p.hint2, sizeof(p.hint2), p.menu.setting ? "Press: keep" : "");
+  p.menu.level = p.menu.setting ? 700 : -1;
+  screenCopyText(p.hint1, sizeof(p.hint1), p.menu.setting ? "Turn: change" : "Turn: choose");
+  screenCopyText(p.hint2, sizeof(p.hint2), p.menu.setting ? "Press: done" : "Press: select");
 }
 
 inline orbitscan::ScreenPage samplePage(int sample) {
@@ -88,6 +99,7 @@ inline orbitscan::ScreenPage samplePage(int sample) {
   }
   if (sample == READY || sample == FINISHED || sample == DETAILS) {
     screenCopyText(p.hint1, sizeof(p.hint1), "Press: start scan");
+    screenCopyText(p.hint2, sizeof(p.hint2), "Turn: menu");
   }
   return p;
 }
