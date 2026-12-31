@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Status page for the 4.3-inch color screen of a Creality Ender 3 V2 (pure C++, zero Arduino dependencies).
+ * The pages for the 4.3-inch color screen of a Creality Ender 3 V2 (pure C++, zero Arduino dependencies): the status
+ * with its gauge and buttons, a QR code, the list of the menu, and the same gauge again for a value that is being set.
  *
  * The screen has its own fonts and takes short serial commands, see dwin_commands.h. DWIN made the first
- * version (T5UIC1); DACAI, SYNWIT and TJC make copies of it. The page only uses rectangles, lines and text,
+ * version (T5UIC1); DACAI, SYNWIT and TJC make copies of it. The pages only use rectangles, lines and text,
  * which all four share.
  *
  * ScreenPainter compares the page we want with what the screen already shows and hands out one short command
@@ -13,7 +14,7 @@
 #pragma once
 
 #include "../../screen_page.h"
-#include "dwin_commands.h"
+#include "dwin_menu.h"
 
 namespace orbitscan {
 
@@ -22,9 +23,6 @@ static constexpr int GAUGE_X = 136;
 static constexpr int GAUGE_Y = 168;
 static constexpr int GAUGE_RADIUS = 106;
 static constexpr int GAUGE_DOTS = 48;
-
-// Dark on purpose: a bright screen next to the platter would light the part being photographed
-static constexpr uint16_t SCREEN_COLOR_PAGE = screenRgb(8, 12, 19);
 
 // Watches the bytes the screen sends for its answer to the handshake (AA 00 'O' 'K')
 class ScreenAnswerScanner {
@@ -53,28 +51,57 @@ class ScreenPainter {
   size_t next(const ScreenPage& want, uint32_t nowMs, uint8_t* out, size_t cap);
 
  private:
-  enum SlotId { S_NAME, S_ARM, S_TABLE, S_NETWORK, S_ADDRESS, S_HINT1, S_HINT2, S_WORD1, S_WORD2, S_WORD3, SLOTS };
+  enum Look : uint8_t { STATUS, CODE, LIST, SETTING };
+  enum SlotId {  // In the order in which they are written, in case a motor starts before the page is complete
+    S_BUTTON1, S_BUTTON2, S_NETWORK, S_ADDRESS, S_ACTION,  // These are on a card
+    S_WORD1, S_WORD2, S_WORD3, S_NAME, S_ARM, S_TABLE, S_HINT1, S_HINT2,
+    SLOTS
+  };
   struct Slot {
     char text[24] = "";
     ScreenFont font = SCREEN_FONT_8X16;
     uint16_t ink = 0;
+    uint16_t paper = 0;
     int16_t x = 0;
     int16_t y = 0;
+  };
+  // What the user can choose: the network details and the two buttons. The chosen one has another color.
+  enum CardId { C_NETWORK, C_BUTTON1, C_BUTTON2, CARDS };
+  struct Card {
+    int16_t left = 0;
+    int16_t right = -1;  // Not there
+    uint16_t color = 0;
+    bool chosen = false;
+    bool operator==(const Card& o) const {
+      return left == o.left && right == o.right && color == o.color && chosen == o.chosen;
+    }
   };
   static constexpr int ANGLE_UNKNOWN = -1000;
 
   size_t nextFixed(uint8_t* out, size_t cap);
+  size_t nextCard(const ScreenPage& want, uint8_t* out, size_t cap);
   size_t nextText(const ScreenPage& want, uint8_t* out, size_t cap);
   size_t nextDial(int which, const char* degrees, uint8_t* out, size_t cap);
   size_t nextSignal(const ScreenPage& want, uint8_t* out, size_t cap);
   size_t nextLock(bool locked, uint8_t* out, size_t cap);
   size_t nextTimeLeft(int timeLeft, uint8_t* out, size_t cap);
   size_t nextDot(const ScreenPage& want, uint32_t nowMs, uint8_t* out, size_t cap);
-  static uint16_t paperOf(int slot);
+  size_t wipeCode(const ScreenCode& code, uint8_t* out, size_t cap);
+  size_t nextCode(const ScreenCode& code, uint8_t* out, size_t cap);
+  Card wantedCard(int card, const ScreenPage& want) const;
+  void forgetTextsOn(int card);
 
   int m_fixedStep = 0;
   bool m_needsUpdate = false;
+  Look m_look = STATUS;
+  ScreenMenuList m_list;
   Slot m_slots[SLOTS];
+  Card m_cards[CARDS];
+  int m_card = -1;                  // The card being drawn, or -1
+  int m_cardStep = 0;
+  int m_codeSize = 0;               // Dots on each side of the code on the screen, or 0
+  uint8_t m_codeNumber = 0;
+  int m_codeDot = 0;                // How far it is drawn
   int m_dialAngle[2] = {ANGLE_UNKNOWN - 1, ANGLE_UNKNOWN - 1};
   int m_dialStep[2] = {0, 0};
   int m_bars[4] = {-1, -1, -1, -1};

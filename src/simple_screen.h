@@ -22,6 +22,7 @@ class SimpleScreen : public ScreenDriver {
   void service(const ScreenPage& page) override;
   void flush(const ScreenPage& page, uint32_t maxMs) override;
   bool ready() const override { return m_open; }
+  int codeRoom() const override;
 
  protected:
   struct Size {
@@ -47,13 +48,21 @@ class SimpleScreen : public ScreenDriver {
 
   // --- And these if the screen needs them ---
 
-  virtual void show() {}                        // For screens that draw into memory first: make it visible
-  virtual void light(bool on) { (void)on; }     // Turn the backlight down and up
+  virtual void show() {}                         // For screens that draw into memory first: make it visible
+  virtual void light(int percent) { (void)percent; }  // Set the backlight, 0 is dark
   virtual bool inColor() const { return true; }  // false: ink is always white and paper always black
   virtual unsigned long now() const = 0;        // millis(); a test can use its own clock
 
  private:
-  enum FieldId { F_NAME, F_LINE1, F_LINE2, F_ARM, F_TABLE, F_NETWORK, F_ADDRESS, F_HINT1, F_HINT2, FIELDS };
+  static constexpr size_t WORDS = 32;  // The longest text that is drawn, with the zero at its end
+  enum FieldId {
+    F_NAME, F_LINE1, F_LINE2, F_ARM, F_TABLE, F_NETWORK, F_ADDRESS, F_HINT1, F_HINT2,
+    F_ACTION, F_BUTTON1, F_BUTTON2,  // What the user can choose
+    F_CHOICE,                        // Only the chosen one of these, for screens without room for all
+    F_MENU                           // The first line of the menu. The others follow
+  };
+  static constexpr int FIELDS = F_MENU + ScreenMenu::LINES;
+  enum Look : uint8_t { STATUS, SETTING, LIST, CODE };
   enum BarId { B_PROGRESS, B_TIME_LEFT, BARS };
   enum Align : uint8_t { LEFT, CENTER, RIGHT };
 
@@ -63,7 +72,7 @@ class SimpleScreen : public ScreenDriver {
     uint8_t biggest = 1;
     Align align = CENTER;
     // What the screen shows there now
-    char text[24] = "";
+    char text[WORDS] = "";
     uint16_t ink = 0;
   };
   struct Bar {
@@ -72,11 +81,21 @@ class SimpleScreen : public ScreenDriver {
     uint16_t color = 0;
   };
 
-  void arrange(Size size);
-  void place(FieldId id, int x, int y, int w, int h, int biggest, Align align);
+  int unit() const;
+  int codeSpace() const;
+  Look lookFor(const ScreenPage& page) const;
+  void arrange(int codeSize);
+  void arrangeStatus();
+  void arrangeMenu();
+  void arrangeCode(int codeSize);
+  int placeEdges();
+  void place(int id, int x, int y, int w, int h, int biggest, Align align);
   void placeBar(BarId id, int x, int y, int w, int h);
-  void wanted(const ScreenPage& page, int id, char out[24], uint16_t* ink) const;
+  void wanted(const ScreenPage& page, int id, char out[WORDS], uint16_t* ink) const;
+  void menuLine(const ScreenMenu& menu, int row, char out[WORDS], uint16_t* ink) const;
+  void choice(const ScreenPage& page, int id, char out[WORDS], uint16_t* ink) const;
   bool drawNext(const ScreenPage& page);
+  bool drawCode(const ScreenCode& code);
   bool drawBar(Bar& bar, int thousandths, uint16_t color);
   uint16_t paper() const;
   uint16_t inkOf(uint16_t color) const;
@@ -86,15 +105,21 @@ class SimpleScreen : public ScreenDriver {
   bool m_open = false;
   bool m_cleared = false;
   bool m_unseen = false;  // Drawn, but show() has not been called yet
-  bool m_lit = true;
+  int m_light = 100;
   bool m_askedBefore = false;
   unsigned long m_askedMs = 0UL;
   Size m_size = {0, 0};
+  Look m_look = STATUS;
+  int m_menuRows = 0;  // How many lines of the menu there is room for
   Field m_fields[FIELDS];
   Bar m_bars[BARS];
   int m_signalX = -1;  // -1: no room for the Wi-Fi bars
-  int m_signalUnit = 1;
   int m_signal = -1;
+  int m_codeX = 0, m_codeY = 0;  // The first dot of the code
+  int m_codeDot = 0;             // Pixels on each side of a dot
+  int m_codeBorder = 0;          // Dots
+  int m_codeRow = -1;            // The next row to draw, or -1 when the white card is still missing
+  uint8_t m_codeNumber = 0;
 };
 
 }  // namespace orbitscan

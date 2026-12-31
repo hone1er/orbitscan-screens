@@ -102,8 +102,10 @@ void test_it_starts_with_the_show() {
   run(150.0);
   TEST_ASSERT_TRUE(Serial2.open && fakePulledDown && screen->answers() && logged("it answered"));
   run(1500.0);
+  TEST_ASSERT_TRUE(screen->ready() && !screen->showsPage());
   page.starting = false;
   run(8500.0);
+  TEST_ASSERT_TRUE(screen->showsPage());
 
   // The busy animation must not keep the greetings waiting, or the rig thinks that the screen is gone
   double last = pluggedIn;
@@ -128,8 +130,9 @@ void test_it_starts_with_the_show() {
   run(5000.0);
   TEST_ASSERT_TRUE(count(GREET, stopped) + count(-1, stopped) == 0 && !screen->ready());
   screen->begin(pins(), false);
+  TEST_ASSERT_FALSE(screen->showsPage());
   run(1000.0);
-  TEST_ASSERT_TRUE(count(CLEAR, stopped) == 1 && count(UPDATE, stopped) == 1);
+  TEST_ASSERT_TRUE(count(CLEAR, stopped) == 1 && count(UPDATE, stopped) == 1 && screen->showsPage());
 }
 
 void test_the_show_makes_way_for_a_message() {
@@ -154,7 +157,7 @@ void test_an_urgent_page_ends_the_show() {
   const double before = fakeMs;
   page.urgent = true;
   run(1000.0);
-  TEST_ASSERT_TRUE(count(CLEAR, before) == 1 && count(UPDATE, before) <= 14);
+  TEST_ASSERT_TRUE(count(CLEAR, before) == 1 && count(UPDATE, before) <= 14 && screen->showsPage());
 }
 
 void test_a_motion_is_not_a_loose_wire() {
@@ -172,13 +175,22 @@ void test_a_motion_is_not_a_loose_wire() {
   TEST_ASSERT_TRUE(Serial.log.empty() && count(CLEAR, moving) == 0);
 }
 
-void test_the_backlight_is_only_sent_when_it_changes() {
+void test_the_brightness_is_only_sent_when_it_changes() {
   TEST_ASSERT_TRUE(showPage(true));
-  page.backlight = false;
-  run(500.0);
-  page.backlight = true;
-  run(500.0);
-  TEST_ASSERT_EQUAL_INT(2, count(LIGHT));
+  double from = fakeMs;
+  run(3000.0);
+  TEST_ASSERT_EQUAL_INT(0, count(LIGHT, from));
+  page.light = 30;
+  run(3000.0);
+  TEST_ASSERT_EQUAL_INT(1, count(LIGHT, from));
+
+  // It may have been lost too, or the screen has restarted and is bright again
+  from = fakeMs;
+  Serial2.answers = false;
+  run(1000.0);
+  Serial2.answers = true;
+  run(3000.0);
+  TEST_ASSERT_TRUE(count(LIGHT, from) == 1 && count(CLEAR, from) == 1);
 }
 
 void test_a_loose_wire() {
@@ -238,7 +250,7 @@ int main() {
   RUN_TEST(test_the_show_makes_way_for_a_message);
   RUN_TEST(test_an_urgent_page_ends_the_show);
   RUN_TEST(test_a_motion_is_not_a_loose_wire);
-  RUN_TEST(test_the_backlight_is_only_sent_when_it_changes);
+  RUN_TEST(test_the_brightness_is_only_sent_when_it_changes);
   RUN_TEST(test_a_loose_wire);
   RUN_TEST(test_a_copy_that_never_answers);
   RUN_TEST(test_a_screen_that_must_be_there);

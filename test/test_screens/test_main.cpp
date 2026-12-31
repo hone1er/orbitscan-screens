@@ -12,6 +12,7 @@ namespace {
 
 struct PretendScreen : ScreenDriver {
   bool connected = false;
+  bool animated = false;
   bool open = false;
   bool wasKnown = false;
   int begins = 0;
@@ -29,6 +30,8 @@ struct PretendScreen : ScreenDriver {
   void service(const ScreenPage&) override { pages += ready() ? 1 : 0; }
   void flush(const ScreenPage&, uint32_t) override { pages += 100; }
   bool ready() const override { return open && connected; }
+  bool showsPage() const override { return !animated; }
+  int codeRoom() const override { return 45; }
 };
 PretendScreen first, second, blind;
 ScreenDriver& firstDriver() { return first; }
@@ -76,10 +79,15 @@ void test_auto_looks_for_one_after_the_other() {
   screens.begin(pins(), "auto");
   TEST_ASSERT_TRUE(first.open && !second.open && !first.wasKnown);
   run(screens, 5000.0);
-  TEST_ASSERT_TRUE(first.open && !screens.ready() && screens.current() == nullptr);
+  TEST_ASSERT_TRUE(first.open && !screens.ready() && screens.current() == nullptr && screens.codeRoom() == 0);
+  TEST_ASSERT_FALSE(screens.showsPage());
   run(screens, 2000.0);
   TEST_ASSERT_TRUE(!first.open && screens.ready());
   TEST_ASSERT_EQUAL_STRING("second", screens.current()->id);
+  TEST_ASSERT_EQUAL_INT(45, screens.codeRoom());
+  TEST_ASSERT_TRUE(screens.showsPage());
+  second.animated = true;
+  TEST_ASSERT_TRUE(!screens.showsPage() && screens.ready());
   TEST_ASSERT_EQUAL_INT(0, blind.begins);  // Could not tell whether it is there
 
   // Once found, it stays, even after a long motion

@@ -4,7 +4,7 @@
 Screens for the [OrbitScan](https://github.com/hone1er/orbitscan-studio) 3D scanning rig. Use one you already have, or
 add your own.
 
-![The status page on an Ender 3 V2 screen](screens/ender3-v2/preview.png)
+![The pages on an Ender 3 V2 screen: ready, scanning, the Wi-Fi details, and a code for a phone](screens/ender3-v2/preview.png)
 
 ## Screens
 
@@ -24,7 +24,12 @@ Every folder in [`screens`](screens) explains how to connect that screen, and ha
 
 The rig software already contains this library. There is nothing to install.
 
-To try a screen on any ESP32 without a rig, run the demo. It plays a whole scan:
+With a knob, you can start and stop a scan, move the table and the arm, change settings, and bring up a QR code that
+pairs your phone. Turning only moves the highlight, and pressing only selects what is highlighted.
+
+![The menu on an Ender 3 V2 screen](screens/ender3-v2/menu.png)
+
+To try a screen on any ESP32 without a rig, run the demo. It plays the menu, a code and a whole scan:
 
 ```bash
 pio run -d examples/demo -t upload

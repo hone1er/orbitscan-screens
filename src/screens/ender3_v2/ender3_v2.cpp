@@ -19,8 +19,6 @@ constexpr unsigned long BLIND_REPAINT_MS = 30000UL;  // Without answers nobody t
 constexpr unsigned long PAUSED_MS = 500UL;      // Not serviced for this long, so a motor was moving
 constexpr unsigned long LAST_MS = 12UL;         // Kept free at the end of a flush, one full buffer
 constexpr int COMMANDS_PER_PASS = 8;
-constexpr uint8_t BRIGHT = 0xFF;
-constexpr uint8_t DIM = 0x0A;
 
 }  // namespace
 
@@ -58,6 +56,7 @@ void Ender3V2Screen::prepareGreeting(unsigned long now) {
 
 void Ender3V2Screen::repaint(unsigned long now) {
   m_painter.reset();
+  m_lightSent = -1;  // The brightness may have been lost as well
   m_lastRepaintMs = now;
 }
 
@@ -77,9 +76,10 @@ bool Ender3V2Screen::sendNext(const ScreenPage& page, unsigned long now, bool st
     } else if (!m_splash.done()) {
       m_pendingLen = m_splash.next(now, !starting, m_pending, sizeof(m_pending));
       if (m_splash.done()) repaint(now);
-    } else if (page.backlight != m_backlightSent) {
-      m_backlightSent = page.backlight;
-      m_pendingLen = screenBrightness(page.backlight ? BRIGHT : DIM, m_pending, sizeof(m_pending));
+    } else if (page.light != m_lightSent) {
+      m_lightSent = page.light;
+      const int percent = page.light < 0 ? 0 : (page.light > 100 ? 100 : page.light);
+      m_pendingLen = screenBrightness(static_cast<uint8_t>(percent * 255 / 100), m_pending, sizeof(m_pending));
     } else {
       m_pendingLen = m_painter.next(page, now, m_pending, sizeof(m_pending));
     }
@@ -136,7 +136,6 @@ void Ender3V2Screen::greet(const ScreenPage& page, unsigned long now, bool answe
   m_lastAnswerMs = now;
   m_helloOpen = false;
   m_helloMissed = false;
-  m_backlightSent = true;
   repaint(now);
   if (!m_introShown) m_splash.start(now, page.version);
   m_introShown = true;

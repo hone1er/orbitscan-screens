@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** Prints what a screen draws, for tools/preview.py. Usage: preview simple <width> <height> <color 0|1> <page 0..7> */
+/** Prints what a screen draws, for tools/preview.py. Usage: preview simple <width> <height> <color 0|1> <page> */
 #include <stdlib.h>
 #include <string.h>
 

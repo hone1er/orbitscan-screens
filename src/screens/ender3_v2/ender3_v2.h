@@ -28,7 +28,9 @@ class Ender3V2Screen : public ScreenDriver {
   void service(const ScreenPage& page) override;
   void flush(const ScreenPage& page, uint32_t maxMs) override;
   bool ready() const override;
+  bool showsPage() const override { return ready() && m_splash.done(); }
   bool answers() const override { return m_state == READY && m_answering; }
+  int codeRoom() const override { return ScreenCode::LARGEST; }
 
  private:
   enum State : uint8_t { OFF, WAITING, GREETING, READY };
@@ -63,7 +65,7 @@ class Ender3V2Screen : public ScreenDriver {
   unsigned long m_lastRepaintMs = 0UL;
   uint8_t m_pending[SCREEN_FRAME_MAX];  // The next command, waiting for room
   size_t m_pendingLen = 0;
-  bool m_backlightSent = true;
+  int m_lightSent = -1;                 // Percent, or -1 when nobody knows how bright the screen is
 };
 
 ScreenDriver& ender3V2Screen();
