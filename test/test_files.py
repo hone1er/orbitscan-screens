@@ -67,6 +67,28 @@ def test_every_file_names_its_licence() -> None:
                 assert "SPDX-License-Identifier: AGPL-3.0-or-later" in head, path
 
 
+def test_nothing_private_gets_in() -> None:
+    """Everybody can read this repository. Photos from a phone even say where they were taken."""
+    private = {
+        "home folder": r"/(?:Users|home)/\w",
+        "email address": r"[\w.+-]+@(?!v?\d)[\w-]+\.[a-z]{2,}",
+        "network address": r"\b(?:10\.\d+|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d+\.\d+\b",
+        "key": r"BEGIN [A-Z ]*PRIVATE KEY|\b(?:gh[opsu]_|github_pat_|sk-)\w{16}",
+    }
+    examples = {"172.16.0.10", "172.16.100.100", "192.168.4.1"}  # The last one is the same on every rig
+    tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    for path in map(ROOT.joinpath, tracked.splitlines()):
+        if path.suffix in (".png", ".jpg", ".jpeg", ".gif", ".webp"):
+            with Image.open(path) as picture:
+                hidden = set(picture.info) - {"jfif", "jfif_version", "jfif_unit", "jfif_density", "dpi"}
+            assert not hidden, f"{path.name}: remove the hidden data {hidden}"
+        elif path.suffix != ".ttf":
+            text = path.read_text(encoding="utf-8")
+            for kind, pattern in private.items():
+                found = set(re.findall(pattern, text)) - examples
+                assert not found, f"{path.name}: {kind} {found}"
+
+
 def test_a_new_screen_compiles_and_passes_the_same_checks(tmp_path: Path) -> None:
     root = tmp_path / "copy"
     shutil.copytree(ROOT, root, ignore=shutil.ignore_patterns(".git", ".pio", ".venv", "__pycache__"))

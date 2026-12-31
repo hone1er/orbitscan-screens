@@ -18,8 +18,8 @@ Unplug the power of the rig first. The names are printed next to the plug on the
 | DOUT (some versions: TX) | GPIO 32 | through 1 kΩ |
 | ENT | GPIO 27 | through 1 kΩ. This is the button in the knob |
 
-**Measure first.** Connect only 5V and GND, then measure DOUT and ENT against GND. Both must be close to 3.3 V. If one
-shows 5 V, do not connect it: it would damage the ESP32.
+**Measure first.** Connect only 5V and GND, then measure DOUT and ENT against GND. DOUT is close to 3.3 V. ENT is only a
+contact, so it usually shows almost nothing. If one of them shows 5 V, do not connect it: it would damage the ESP32.
 
 Turning the knob (A and B) is not used yet.
 
