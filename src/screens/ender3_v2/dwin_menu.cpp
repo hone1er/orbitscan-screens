@@ -101,13 +101,11 @@ constexpr Part RIG[] = {
     {Part::LINE, 3, {21, 8, 18, 4, 12, 4}},
     {Part::BOX, 0, {5, 1, 12, 6}},
 };
-constexpr Part INFO[] = {
-    {Part::BOX, 0, {8, 1, 15, 22}},
+constexpr Part PHONE[] = {
+    {Part::BOX, 0, {6, 1, 17, 22}},
     {Part::BOX, 0, {5, 2, 18, 21}},
-    {Part::BOX, 0, {2, 5, 21, 18}},
-    {Part::BOX, 0, {1, 8, 22, 15}},
-    {Part::HOLE, 0, {10, 5, 13, 7}},
-    {Part::HOLE, 0, {10, 10, 13, 18}},
+    {Part::HOLE, 0, {7, 4, 16, 18}},
+    {Part::HOLE, 0, {10, 20, 13, 20}},
 };
 // clang-format on
 
@@ -124,7 +122,7 @@ const Part* iconPart(ScreenIcon icon, int step) {
     case SCREEN_ICON_LIGHT: return partOf(LIGHT, step);
     case SCREEN_ICON_SCREEN: return partOf(SCREEN, step);
     case SCREEN_ICON_RIG: return partOf(RIG, step);
-    case SCREEN_ICON_INFO: return partOf(INFO, step);
+    case SCREEN_ICON_PHONE: return partOf(PHONE, step);
     default: return nullptr;
   }
 }

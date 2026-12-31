@@ -36,10 +36,10 @@ ScreenTone screenToneFor(const char* line1) {
   static constexpr Rule RULES[] = {
       {"STOPPED", SCREEN_TONE_STOP},    {"Reconnect", SCREEN_TONE_WAIT}, {"Move Arm", SCREEN_TONE_WAIT},
       {"Wi-Fi", SCREEN_TONE_WAIT},      {"Complete", SCREEN_TONE_DONE},  {"Done", SCREEN_TONE_DONE},
-      {"Verified", SCREEN_TONE_DONE},   {"Ring ", SCREEN_TONE_BUSY},     {"4LED ", SCREEN_TONE_BUSY},
-      {"CleanUp", SCREEN_TONE_BUSY},    {"Homing", SCREEN_TONE_BUSY},    {"Probe", SCREEN_TONE_BUSY},
-      {" Move", SCREEN_TONE_BUSY},      {"Pressed", SCREEN_TONE_BUSY},   {"Connecting", SCREEN_TONE_BUSY},
-      {"OTA", SCREEN_TONE_BUSY},
+      {"Verified", SCREEN_TONE_DONE},   {"Paired", SCREEN_TONE_DONE},    {"Ring ", SCREEN_TONE_BUSY},
+      {"4LED ", SCREEN_TONE_BUSY},      {"CleanUp", SCREEN_TONE_BUSY},   {"Homing", SCREEN_TONE_BUSY},
+      {"Probe", SCREEN_TONE_BUSY},      {" Move", SCREEN_TONE_BUSY},     {"Pressed", SCREEN_TONE_BUSY},
+      {"Connecting", SCREEN_TONE_BUSY}, {"OTA", SCREEN_TONE_BUSY},
   };
   for (const Rule& rule : RULES) {
     if (line1 != nullptr && strstr(line1, rule.word) != nullptr) return rule.tone;

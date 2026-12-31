@@ -29,6 +29,7 @@ class Ender3V2Screen : public ScreenDriver {
   void flush(const ScreenPage& page, uint32_t maxMs) override;
   bool ready() const override;
   bool answers() const override { return m_state == READY && m_answering; }
+  int codeRoom() const override { return ScreenCode::LARGEST; }
 
  private:
   enum State : uint8_t { OFF, WAITING, GREETING, READY };

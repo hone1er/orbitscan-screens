@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <unity.h>
 
+#include "../fakes/check_code.h"
 #include "../fakes/fake_simple_screen.h"
 #include "../fakes/sample_pages.h"
 
@@ -30,6 +31,8 @@ int settle(FakeSimpleScreen& screen, const ScreenPage& page) {
   return rounds;
 }
 
+int larger(int a, int b) { return a > b ? a : b; }
+
 bool fine(const FakeSimpleScreen& screen) {
   if (!screen.error.empty()) printf("%dx%d: %s\n", screen.w, screen.h, screen.error.c_str());
   return screen.error.empty();
@@ -50,7 +53,7 @@ void test_every_page_on_every_screen() {
     for (int step = 0; step < SAMPLES * SAMPLES; step++) {
       const int from = step / SAMPLES, to = step % SAMPLES;
       settle(screen, samplePage(from));
-      TEST_ASSERT_TRUE(settle(screen, samplePage(to)) < 60);
+      TEST_ASSERT_TRUE(settle(screen, samplePage(to)) < 80);
       FakeSimpleScreen fresh(kind.w, kind.h, kind.color);
       fresh.begin(ScreenPins(), true);
       settle(fresh, samplePage(to));
@@ -64,15 +67,66 @@ void test_nothing_is_cut_off_where_there_is_room() {
   for (const Kind& kind : KINDS) {
     FakeSimpleScreen screen(kind.w, kind.h, kind.color);
     screen.begin(ScreenPins(), true);
+    const ScreenPage scan = samplePage(SCANNING);
+    settle(screen, scan);  // Even on the smallest one
+    TEST_ASSERT_TRUE(screen.shows_(scan.line1) && screen.shows_(scan.line2) && screen.shows_("> Stop"));
     const ScreenPage page = samplePage(DETAILS);
     settle(screen, page);
-    TEST_ASSERT_TRUE(screen.shows_(page.line1) && screen.shows_(page.line2));  // Even on the smallest one
+    TEST_ASSERT_TRUE(screen.shows_(page.line1) && screen.shows_(page.address) && screen.shows_("> Hide Wi-Fi"));
     if (kind.h < 64) continue;
-    TEST_ASSERT_TRUE(screen.shows_(page.address) && screen.shows_("Arm 30.0") && screen.shows_("Table 247.5"));
-    TEST_ASSERT_TRUE(screen.shows_(page.hint1));
+    TEST_ASSERT_TRUE(screen.shows_("Arm 30.0") && screen.shows_("Table 247.5"));
     if (kind.h < 120) continue;
-    TEST_ASSERT_TRUE(screen.shows_(page.network) && screen.shows_(page.hint2) && screen.shows_(page.name));
+    TEST_ASSERT_TRUE(screen.shows_(page.network) && screen.shows_(page.name));
+    TEST_ASSERT_TRUE(screen.shows_("  Start scan") && screen.shows_("  Menu"));
   }
+}
+
+void test_what_a_press_selects_is_always_marked() {
+  const char* const MARKED[] = {"> Show Wi-Fi", "> Start scan", "> Menu"};
+  for (const Kind& kind : KINDS) {
+    FakeSimpleScreen screen(kind.w, kind.h, kind.color);
+    screen.begin(ScreenPins(), true);
+    ScreenPage page = samplePage(READY);
+    for (int i = 0; i < 9; i++) {
+      const int choice = i * 2 % 3;  // Every one after every other
+      page.chosen = static_cast<ScreenChoice>(SCREEN_CHOICE_NETWORK + choice);
+      settle(screen, page);
+      int marked = 0;
+      for (const auto& t : screen.words) marked += t.text[0] == '>' ? 1 : 0;
+      TEST_ASSERT_TRUE(marked == 1 && screen.shows_(MARKED[choice]) && fine(screen));
+    }
+    settle(screen, samplePage(STOPPED));  // Nothing to choose here
+    for (const auto& t : screen.words) TEST_ASSERT_TRUE(t.text[0] != '>');
+  }
+}
+
+void test_a_code_can_be_read_wherever_it_is_offered() {
+  int offered = 0;
+  for (const Kind& kind : KINDS) {
+    FakeSimpleScreen screen(kind.w, kind.h, kind.color);
+    screen.begin(ScreenPins(), true);
+    TEST_ASSERT_EQUAL_INT(0, screen.codeRoom());  // Not known yet
+    settle(screen, samplePage(READY));
+    const int room = screen.codeRoom();
+    TEST_ASSERT_TRUE(kind.h < 120 ? room == 0 : (room >= SAMPLE_CODE_SIZE && room <= ScreenCode::LARGEST));
+    uint8_t number = 1;
+    for (int size = 21; size <= ScreenCode::LARGEST; size += 4) {
+      const ScreenCode code = madeUpCode(size, number++);
+      ScreenPage page = samplePage(CODE);
+      page.code = &code;
+      settle(screen, page);
+      TEST_ASSERT_TRUE(fine(screen) && screen.shows_("> Close"));
+      const auto pixel = [&screen](int x, int y) { return screen.seen[static_cast<size_t>(y * screen.w + x)]; };
+      const int dot = larger(dotsOfCode(code, kind.w, kind.h, 4, pixel), dotsOfCode(code, kind.w, kind.h, 2, pixel));
+      TEST_ASSERT_TRUE(size <= room ? dot >= 2 : dot == 0);
+      if (dot > 0) offered++;
+    }
+    settle(screen, samplePage(CODE_FAILED));
+    TEST_ASSERT_TRUE(screen.shows_("No answer from") && screen.shows_("OrbitScan Studio") && fine(screen));
+    screen.end();
+    TEST_ASSERT_EQUAL_INT(0, screen.codeRoom());
+  }
+  TEST_ASSERT_TRUE(offered > 50);
 }
 
 void test_the_status_is_the_biggest_text() {
@@ -122,7 +176,8 @@ void test_very_small_screens() {
       for (int sample = 0; sample < SAMPLES; sample++) {
         settle(screen, samplePage(sample));
         TEST_ASSERT_TRUE(fine(screen));
-        if (sample == MENU && w == 128) TEST_ASSERT_TRUE(screen.shows_("> Scan"));
+        if (sample == MENU && w == 128) TEST_ASSERT_TRUE(screen.shows_("> Pair phone"));
+        if (sample == READY && w == 128 && h >= 20) TEST_ASSERT_TRUE(screen.shows_("> Start scan"));
       }
     }
   }
@@ -143,10 +198,11 @@ void test_only_changes_are_drawn_and_in_small_steps() {
 
   FakeSimpleScreen busy(320, 480);
   busy.begin(ScreenPins(), true);
-  for (int i = 0; i < 200; i++) {
+  for (int i = 0; i < 400; i++) {
     const int before = busy.drawings;
-    busy.service(samplePage(i % SAMPLES));
-    TEST_ASSERT_TRUE(busy.drawings - before <= 4);
+    const int sample = i < 200 ? i % SAMPLES : CODE;
+    busy.service(samplePage(sample));
+    TEST_ASSERT_TRUE(busy.drawings - before <= (sample == CODE ? 23 : 4));  // One row of the code at a time
     passTime(5.0);
   }
   TEST_ASSERT_TRUE(fine(screen) && fine(busy));
@@ -210,11 +266,26 @@ void test_long_and_empty_texts() {
     memset(page.address, 'W', sizeof(page.address) - 1);
     memset(page.hint1, 'W', sizeof(page.hint1) - 1);
     memset(page.hint2, 'W', sizeof(page.hint2) - 1);
+    memset(page.networkAction, 'W', sizeof(page.networkAction) - 1);
+    for (ScreenButton& button : page.buttons) memset(button.label, 'W', sizeof(button.label) - 1);
     page.progress = 99999;
     page.timeLeft = 99999;
     page.signal = 4;
+    for (int i = SCREEN_CHOICE_NONE; i <= SCREEN_CHOICE_BUTTON2; i++) {
+      page.chosen = static_cast<ScreenChoice>(i);
+      settle(screen, page);
+    }
+    TEST_ASSERT_TRUE(fine(screen));
+    ScreenCode code = madeUpCode(21, 1);
+    memset(code.title, 'W', sizeof(code.title) - 1);
+    memset(code.text1, 'W', sizeof(code.text1) - 1);
+    memset(code.text2, 'W', sizeof(code.text2) - 1);
+    page.code = &code;
+    settle(screen, page);
+    code.size = 0;
     settle(screen, page);
     TEST_ASSERT_TRUE(fine(screen));
+    page.code = nullptr;
     page.menu.open = true;
     page.menu.level = 99999;
     page.menu.count = ScreenMenu::LINES;
@@ -240,6 +311,8 @@ int main() {
   UNITY_BEGIN();
   RUN_TEST(test_every_page_on_every_screen);
   RUN_TEST(test_nothing_is_cut_off_where_there_is_room);
+  RUN_TEST(test_what_a_press_selects_is_always_marked);
+  RUN_TEST(test_a_code_can_be_read_wherever_it_is_offered);
   RUN_TEST(test_the_status_is_the_biggest_text);
   RUN_TEST(test_the_chosen_line_of_the_menu_is_always_visible);
   RUN_TEST(test_very_small_screens);

@@ -19,6 +19,7 @@ class Screens {
 
   bool ready() const { return m_entry != nullptr && m_entry->driver().ready(); }
   bool answers() const { return ready() && m_entry->driver().answers(); }
+  int codeRoom() const { return ready() ? m_entry->driver().codeRoom() : 0; }
   const ScreenEntry* current() const { return ready() ? m_entry : nullptr; }
 
   static bool validChoice(const char* choice);

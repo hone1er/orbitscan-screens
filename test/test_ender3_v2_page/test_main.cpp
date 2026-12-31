@@ -5,6 +5,7 @@
 #include <string.h>
 #include <unity.h>
 
+#include "../fakes/check_code.h"
 #include "../fakes/fake_dwin_screen.h"
 #include "../fakes/sample_pages.h"
 #include "screens/ender3_v2/dwin_painter.h"
@@ -27,7 +28,7 @@ struct DrawResult {
 DrawResult drawAll(ScreenPainter& painter, const ScreenPage& page, FakeScreen& screen, uint32_t nowMs = 0) {
   DrawResult r;
   uint8_t frame[SCREEN_FRAME_MAX];
-  while (r.error == nullptr && r.commands < 1000) {
+  while (r.error == nullptr && r.commands < 2000) {
     const size_t len = painter.next(page, nowMs, frame, sizeof(frame));
     if (len == 0) {
       if (!screen.upToDate()) r.error = "something was drawn but not made visible";
@@ -37,7 +38,7 @@ DrawResult drawAll(ScreenPainter& painter, const ScreenPage& page, FakeScreen& s
     r.bytes += len;
     r.error = screen.take(frame, len);
   }
-  if (r.commands >= 1000) r.error = "never finished";
+  if (r.commands >= 2000) r.error = "never finished";
   if (r.error != nullptr) printf("%s\n", r.error);
   return r;
 }
@@ -50,7 +51,7 @@ ScreenPage scanPage() {
   screenFormatDegrees(p.table, 60.0f, true);
   screenCopyText(p.network, sizeof(p.network), "Workshop");
   screenCopyText(p.address, sizeof(p.address), "172.16.0.10");
-  screenCopyText(p.hint2, sizeof(p.hint2), "Hold: stop");
+  sampleButtons(p, "Stop", "", true);
   p.signal = 3;
   return p;
 }
@@ -82,7 +83,7 @@ void changeMenu(ScreenMenu& menu) {
       ScreenMenuLine& line = menu.lines[roll(ScreenMenu::LINES)];
       screenCopyText(line.label, sizeof(line.label), WORDS[roll(WORD_COUNT)]);
       screenCopyText(line.value, sizeof(line.value), WORDS[roll(WORD_COUNT)]);
-      line.icon = static_cast<ScreenIcon>(roll(SCREEN_ICON_INFO + 1));
+      line.icon = static_cast<ScreenIcon>(roll(SCREEN_ICON_PHONE + 1));
       line.more = roll(2) == 1;
       break;
     }
@@ -90,9 +91,26 @@ void changeMenu(ScreenMenu& menu) {
   menu.chosen = roll(ScreenMenu::LINES);
 }
 
+void changeChoices(ScreenPage& p) {
+  static const char* const LABELS[] = {"", "Stop", "Menu", "Start scan", "WgWgWgWgWgWgWgWgWg"};
+  static const ScreenCode CODES[] = {madeUpCode(21, 1), madeUpCode(45, 2), madeUpCode(45, 3), madeUpCode(57, 4),
+                                     madeUpCode(0, 5)};
+  switch (roll(5)) {
+    case 0: p.code = roll(3) != 0 ? nullptr : &CODES[roll(5)]; break;
+    case 1: screenCopyText(p.networkAction, sizeof(p.networkAction), roll(2) ? "" : "WgWgWgW"); break;
+    case 2: p.chosen = static_cast<ScreenChoice>(roll(SCREEN_CHOICE_BUTTON2 + 1)); break;
+    default: {
+      ScreenButton& button = p.buttons[roll(2)];
+      screenCopyText(button.label, sizeof(button.label), LABELS[roll(5)]);
+      button.stop = roll(2) == 1;
+      break;
+    }
+  }
+}
+
 void changeSomething(ScreenPage& p) {
   char text[32];
-  switch (roll(14)) {
+  switch (roll(17)) {
     case 0: screenSetStatus(p, LINES[roll(LINE_COUNT)], LINES[roll(LINE_COUNT)]); break;
     case 1: screenFormatDegrees(p.arm, static_cast<float>(roll(1000)) / 10.0f - 10.0f, false); break;
     case 2: screenFormatDegrees(p.table, static_cast<float>(roll(9000)) / 10.0f - 450.0f, true); break;
@@ -104,6 +122,7 @@ void changeSomething(ScreenPage& p) {
     case 8: p.timeLeft = roll(1002) - 1; break;
     case 9: p.signal = roll(5); break;
     case 10: case 11: case 12: changeMenu(p.menu); break;
+    case 13: case 14: case 15: changeChoices(p); break;
     default:
       snprintf(text, sizeof(text), "Ring %d/4  %d/96", 1 + roll(4), roll(97));
       screenSetStatus(p, text, "TT:60d  Arm:30d");
@@ -212,6 +231,7 @@ static void test_status_color() {
   TEST_ASSERT_EQUAL_INT(SCREEN_TONE_WAIT, screenToneFor("Wi-Fi lost"));
   TEST_ASSERT_EQUAL_INT(SCREEN_TONE_DONE, screenToneFor("Scan Complete!"));
   TEST_ASSERT_EQUAL_INT(SCREEN_TONE_DONE, screenToneFor("OTA Verified!"));
+  TEST_ASSERT_EQUAL_INT(SCREEN_TONE_DONE, screenToneFor("Phone Paired!"));
   TEST_ASSERT_EQUAL_INT(SCREEN_TONE_STOP, screenToneFor("*** STOPPED! ***"));
 }
 
@@ -269,7 +289,7 @@ static void test_the_first_drawing_is_complete_and_then_stops() {
   TEST_ASSERT_EQUAL_INT(1, screen.updates);  // Becomes visible in one piece
   TEST_ASSERT_LESS_THAN(2400, static_cast<int>(first.bytes));  // Under 0.21 s at 115200 baud
   for (const char* words : {"OrbitScan Rig", "12%", "Ring 1/4  12/96", "ARM", "TABLE", "30.0", "60.0", "Workshop",
-                            "172.16.0.10", "Hold: stop"}) {
+                            "172.16.0.10", "Stop"}) {
     TEST_ASSERT_TRUE(screen.shows(words));
   }
   TEST_ASSERT_EQUAL_INT(0, drawAll(painter, scanPage(), screen, 5000).commands);
@@ -310,7 +330,7 @@ static void test_the_light_circles_only_while_nothing_else_is_shown() {
 static void test_every_field_at_full_length_stays_in_its_place() {
   static const char WIDE[] = "WgWgWgWgWgWgWgWgWgWgWgWgWgWgWgWgWgWgWgWg";
   for (int locked = 0; locked < 2; locked++) {
-    for (const char* hint1 : {"", WIDE}) {
+    for (const char* action : {"", WIDE}) {
       ScreenPage page = scanPage();
       screenCopyText(page.name, sizeof(page.name), WIDE);
       screenCopyText(page.line1, sizeof(page.line1), WIDE);
@@ -319,8 +339,8 @@ static void test_every_field_at_full_length_stays_in_its_place() {
       screenCopyText(page.table, sizeof(page.table), WIDE);
       screenCopyText(page.network, sizeof(page.network), WIDE);
       screenCopyText(page.address, sizeof(page.address), WIDE);
-      screenCopyText(page.hint1, sizeof(page.hint1), hint1);
-      screenCopyText(page.hint2, sizeof(page.hint2), WIDE);
+      screenCopyText(page.networkAction, sizeof(page.networkAction), action);
+      sampleButtons(page, WIDE, action);
       page.locked = locked == 1;
       page.timeLeft = 1000;
       page.progress = 1000;
@@ -339,11 +359,12 @@ static void test_the_menu_shows_its_lines() {
   TEST_ASSERT_NULL(opened.error);
   TEST_ASSERT_EQUAL_INT(2, screen.updates);  // The status and the menu, each in one piece
   TEST_ASSERT_LESS_THAN(2400, static_cast<int>(opened.bytes));  // Under 0.21 s at 115200 baud
-  for (const char* words : {"Menu", "Close", "Scan", "Move", "Light", "Screen", "Rig", "About", "Press: select"}) {
+  for (const char* words : {"Menu", "Close", "Photos", "96", "Move", "Light", "Pair phone", "Screen", "Rig",
+                            "Press: select"}) {
     TEST_ASSERT_TRUE(screen.shows(words));
   }
   TEST_ASSERT_FALSE(screen.shows("off"));  // Drawn as a switch
-  TEST_ASSERT_FALSE(screen.shows("Ready"));
+  TEST_ASSERT_FALSE(screen.shows("Ready") || screen.shows("Start scan"));
   TEST_ASSERT_EQUAL_INT(0, drawAll(painter, samplePage(MENU), screen, 5000).commands);  // No light circles here
 
   TEST_ASSERT_NULL(drawAll(painter, samplePage(MENU_SCREEN), screen).error);
@@ -380,7 +401,7 @@ static void test_a_value_is_set_in_the_gauge() {
 
 static void test_the_longest_menu_texts_stay_in_their_places() {
   static const char WIDE[] = "WgWgWgWgWgWgWgWgWg";
-  for (int icon = SCREEN_ICON_NONE; icon <= SCREEN_ICON_INFO; icon++) {
+  for (int icon = SCREEN_ICON_NONE; icon <= SCREEN_ICON_PHONE; icon++) {
     ScreenPage page = samplePage(MENU);
     screenCopyText(page.menu.title, sizeof(page.menu.title), WIDE);
     screenCopyText(page.hint1, sizeof(page.hint1), WIDE);
@@ -397,15 +418,104 @@ static void test_the_longest_menu_texts_stay_in_their_places() {
   }
 }
 
+// Only the chosen one has a bright mark at its left edge, and another color than the boxes that nobody can choose
+static int brightOnes(const FakeScreen& screen, ScreenChoice* which) {
+  static const struct { ScreenChoice choice; int left, y; } PLACES[] = {
+      {SCREEN_CHOICE_NETWORK, 10, 385}, {SCREEN_CHOICE_BUTTON1, 10, 446}, {SCREEN_CHOICE_BUTTON2, 176, 446}};
+  const uint32_t plain = screen.pixel(12, 320), page = screen.pixel(4, 320);
+  int bright = 0;
+  for (const auto& place : PLACES) {
+    const bool mark = (screen.pixel(place.left + 6, place.y) >> 5 & 63U) > 40U;  // Its green part
+    const uint32_t color = screen.pixel(place.left + 2, place.y);
+    if (mark != (color != plain && color != page)) return -1;
+    if (!mark) continue;
+    *which = place.choice;
+    bright++;
+  }
+  return bright;
+}
+
+static void test_exactly_one_choice_stands_out() {
+  ScreenPainter painter;
+  FakeScreen screen(true);
+  for (int sample : {READY, DETAILS, FINISHED, SETUP}) {
+    ScreenPage page = samplePage(sample);
+    TEST_ASSERT_NULL(drawAll(painter, page, screen).error);
+    for (int i = 0; i < 9; i++) {
+      page.chosen = static_cast<ScreenChoice>(1 + i * 2 % 3);  // Every one after every other
+      if (page.chosen == SCREEN_CHOICE_NETWORK && page.networkAction[0] == '\0') continue;
+      const DrawResult r = drawAll(painter, page, screen);
+      TEST_ASSERT_NULL(r.error);
+      TEST_ASSERT_LESS_THAN(600, static_cast<int>(r.bytes));  // Under 53 ms, so it follows the hand
+      ScreenChoice bright = SCREEN_CHOICE_NONE;
+      TEST_ASSERT_EQUAL_INT(1, brightOnes(screen, &bright));
+      TEST_ASSERT_EQUAL_INT(page.chosen, bright);
+      TEST_ASSERT_TRUE(screen.shows(page.buttons[0].label) && screen.shows(page.buttons[1].label));
+      TEST_ASSERT_TRUE(screen.shows(page.networkAction));
+    }
+  }
+  ScreenPage page = samplePage(STOPPED);  // Nothing to choose here
+  TEST_ASSERT_NULL(drawAll(painter, page, screen).error);
+  ScreenChoice bright = SCREEN_CHOICE_NONE;
+  TEST_ASSERT_EQUAL_INT(0, brightOnes(screen, &bright));
+}
+
+// Before a motor starts, the page with the stop button has to be there. This is how much of it fits into 28 ms.
+static void test_the_stop_button_comes_first() {
+  ScreenPainter painter;
+  FakeScreen screen(true);
+  TEST_ASSERT_NULL(drawAll(painter, samplePage(READY), screen).error);
+  uint8_t frame[SCREEN_FRAME_MAX];
+  for (size_t sent = 0; sent < 28 * 115200 / 10000;) {
+    const size_t len = painter.next(scanPage(), 0, frame, sizeof(frame));
+    TEST_ASSERT_TRUE(len > 0);
+    TEST_ASSERT_NULL(screen.take(frame, len));
+    sent += len;
+  }
+  TEST_ASSERT_NULL(screen.take(frame, screenUpdate(frame, sizeof(frame))));
+  TEST_ASSERT_TRUE(screen.shows("Stop") && !screen.shows("Start scan") && !screen.shows("Menu"));
+}
+
+static void test_a_code_is_drawn_dot_by_dot() {
+  ScreenPainter painter;
+  FakeScreen screen(true);
+  const auto pixel = [&screen](int x, int y) { return screen.pixel(x, y); };
+  TEST_ASSERT_NULL(drawAll(painter, samplePage(CODE_SOON), screen).error);
+  TEST_ASSERT_TRUE(screen.shows("Pair phone") && screen.shows("One moment...") && screen.shows("Close"));
+
+  ScreenPage page = samplePage(CODE);
+  const DrawResult first = drawAll(painter, page, screen);
+  TEST_ASSERT_NULL(first.error);
+  TEST_ASSERT_LESS_THAN(10000, static_cast<int>(first.bytes));  // Under 0.9 s
+  TEST_ASSERT_EQUAL_INT(5, dotsOfCode(*page.code, SCREEN_W, SCREEN_H, 4, pixel));
+  TEST_ASSERT_TRUE(screen.shows("Point your phone's") && screen.shows("Close") && !screen.shows("One moment..."));
+  page.timeLeft = 300;
+  TEST_ASSERT_EQUAL_INT(2, drawAll(painter, page, screen, 5000).commands);  // The bar gets shorter, and nothing else
+
+  static const struct { int size, dot; } SIZES[] = {{21, 9}, {25, 8}, {29, 7}, {45, 5}, {49, 4}, {53, 4}, {57, 4}};
+  uint8_t number = 9;
+  for (const auto& s : SIZES) {
+    const ScreenCode code = madeUpCode(s.size, number++);
+    page.code = &code;
+    TEST_ASSERT_NULL(drawAll(painter, page, screen).error);
+    TEST_ASSERT_EQUAL_INT(s.dot, dotsOfCode(code, SCREEN_W, SCREEN_H, 4, pixel));
+    page.code = nullptr;
+  }
+  page.code = samplePage(CODE_FAILED).code;
+  TEST_ASSERT_NULL(drawAll(painter, page, screen).error);
+  TEST_ASSERT_TRUE(screen.shows("No answer from") && screen.shows("OrbitScan Studio"));
+  TEST_ASSERT_EQUAL_INT(0, dotsOfCode(sampleCode(CODE), SCREEN_W, SCREEN_H, 4, pixel));
+}
+
 static void test_changes_in_the_middle_of_drawing_leave_nothing_behind() {
-  for (uint32_t run = 1; run <= 200; run++) {
+  for (uint32_t run = 1; run <= 1000; run++) {
     g_seed = run;
     ScreenPainter painter;
     FakeScreen screen(true);
     ScreenPage page = scanPage();
     uint8_t frame[SCREEN_FRAME_MAX];
     uint32_t now = 0;
-    for (int step = 0; step < 400; step++) {
+    for (int step = 0; step < 100; step++) {
       if (roll(4) == 0) changeSomething(page);
       now += static_cast<uint32_t>(roll(30));
       const size_t len = painter.next(page, now, frame, sizeof(frame));
@@ -439,12 +549,18 @@ static void hideInAMoment(const ScreenPage& shown, const ScreenPage& hidden, int
   }
   TEST_ASSERT_NULL(screen.take(frame, screenUpdate(frame, sizeof(frame))));
   TEST_ASSERT_FALSE(screen.shows("172.16.") || screen.shows("Workshop"));
+  for (int y = 0; y < SCREEN_H; y++) {
+    for (int x = 0; x < SCREEN_W; x++) TEST_ASSERT_TRUE(screen.pixel(x, y) != CARD_WHITE);
+  }
 }
 
 static void test_private_details_are_gone_in_a_moment() {
   for (int before = 0; before < 200; before++) {  // Also when the page is only half drawn
-    hideInAMoment(samplePage(DETAILS), samplePage(READY), before);
-    ScreenPage hidden = samplePage(ABOUT);
+    for (int sample : {READY, SCANNING}) {
+      hideInAMoment(samplePage(DETAILS), samplePage(sample), before);
+      hideInAMoment(samplePage(CODE), samplePage(sample), 4 * before);
+    }
+    ScreenPage hidden = samplePage(MENU_RIG);
     for (hidden.menu.chosen = 0; hidden.menu.chosen < hidden.menu.count; hidden.menu.chosen++) {
       ScreenPage shown = hidden;
       screenCopyText(shown.menu.lines[1].value, sizeof(shown.menu.lines[1].value), "172.16.100.100");
@@ -484,6 +600,9 @@ int main() {
   RUN_TEST(test_turning_the_knob_redraws_two_lines);
   RUN_TEST(test_a_value_is_set_in_the_gauge);
   RUN_TEST(test_the_longest_menu_texts_stay_in_their_places);
+  RUN_TEST(test_exactly_one_choice_stands_out);
+  RUN_TEST(test_the_stop_button_comes_first);
+  RUN_TEST(test_a_code_is_drawn_dot_by_dot);
   RUN_TEST(test_changes_in_the_middle_of_drawing_leave_nothing_behind);
   RUN_TEST(test_private_details_are_gone_in_a_moment);
   RUN_TEST(test_reset_draws_everything_again);

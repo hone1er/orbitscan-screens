@@ -6,7 +6,8 @@
     python tools/preview.py 240x320 -o preview.png           a color screen built on SimpleScreen, any size
     python tools/preview.py 128x64 --mono -o preview.png     the same without colors
 
---pages picks some of: starting ready scanning waiting stopped finished details setup menu menu-screen setting about
+--pages picks some of: starting ready scanning waiting stopped finished details setup menu menu-screen setting
+menu-rig code code-soon code-failed
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 FONT = ROOT / "screens" / "ender3-v2" / "files" / "truefont" / "font.ttf"
 PAGES = ("starting", "ready", "scanning", "waiting", "stopped", "finished", "details", "setup")
-PAGES += ("menu", "menu-screen", "setting", "about")
+PAGES += ("menu", "menu-screen", "setting", "menu-rig", "code", "code-soon", "code-failed")
 DWIN_LETTER_WIDTHS = (6, 8, 10, 12, 14, 16, 20, 24, 28, 32)
 
 
@@ -98,7 +99,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("screen", help="ender3-v2, or a size like 240x320")
     parser.add_argument("--mono", action="store_true", help="a screen without colors")
-    parser.add_argument("--pages", nargs="+", choices=PAGES, default=["ready", "scanning", "finished", "details"])
+    parser.add_argument("--pages", nargs="+", choices=PAGES, default=["ready", "scanning", "details", "code"])
     parser.add_argument("--zoom", type=int, default=0, help="how much bigger to draw it (small screens are enlarged)")
     parser.add_argument("-o", "--output", type=Path, required=True)
     args = parser.parse_args()

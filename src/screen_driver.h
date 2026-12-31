@@ -41,6 +41,10 @@ class ScreenDriver {
 
   virtual bool ready() const = 0;                       // Found, and showing the page
   virtual bool answers() const { return ready(); }      // The screen talks back, so both directions work
+
+  // The largest QR code (dots on each side) that a phone can read on this screen, or 0. The rig only offers codes that
+  // fit. The one for pairing a phone has 45 dots.
+  virtual int codeRoom() const { return 0; }
 };
 
 // One line in the list of screens

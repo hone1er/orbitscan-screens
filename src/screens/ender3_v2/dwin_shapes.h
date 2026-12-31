@@ -23,6 +23,9 @@ constexpr uint16_t COLOR_DIM = screenRgb(44, 60, 86);
 constexpr uint16_t COLOR_GREEN = screenRgb(52, 211, 153);
 constexpr uint16_t COLOR_AMBER = screenRgb(251, 191, 36);
 constexpr uint16_t COLOR_RED = screenRgb(248, 80, 80);
+constexpr uint16_t COLOR_STOP = screenRgb(185, 28, 28);
+constexpr uint16_t COLOR_WHITE = screenRgb(255, 255, 255);
+constexpr uint16_t COLOR_BLACK = screenRgb(0, 0, 0);
 
 // Letters with a tail (g, p, y) reach this far below their box in the font the screen comes with
 constexpr int TAIL_ROWS = 1;
